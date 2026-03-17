@@ -1,0 +1,98 @@
+module Test.Pwa.Notification exposing (main, tests)
+
+import Basics exposing (..)
+import Capability exposing (Available(..), Permission(..), UserActivated(..))
+import Maybe exposing (..)
+import Result exposing (..)
+import Pwa.Notification as Notification
+import Task
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa.Notification"
+        [ simpleTests
+        , capabilityTests
+        ]
+
+
+
+-- SIMPLE
+
+
+simpleTests : Test
+simpleTests =
+    describe "simple"
+        [ test "sets title" <|
+            \() ->
+                (Notification.simple "Hello").title
+                    |> Expect.equal "Hello"
+        , test "body is Nothing" <|
+            \() ->
+                (Notification.simple "Test").body
+                    |> Expect.equal Nothing
+        , test "icon is Nothing" <|
+            \() ->
+                (Notification.simple "Test").icon
+                    |> Expect.equal Nothing
+        , test "badge is Nothing" <|
+            \() ->
+                (Notification.simple "Test").badge
+                    |> Expect.equal Nothing
+        , test "image is Nothing" <|
+            \() ->
+                (Notification.simple "Test").image
+                    |> Expect.equal Nothing
+        , test "tag is Nothing" <|
+            \() ->
+                (Notification.simple "Test").tag
+                    |> Expect.equal Nothing
+        , test "requireInteraction is False" <|
+            \() ->
+                (Notification.simple "Test").requireInteraction
+                    |> Expect.equal False
+        , test "silent is False" <|
+            \() ->
+                (Notification.simple "Test").silent
+                    |> Expect.equal False
+        , test "actions is empty" <|
+            \() ->
+                List.length (Notification.simple "Test").actions
+                    |> Expect.equal 0
+        , test "data is Nothing" <|
+            \() ->
+                (Notification.simple "Test").data
+                    |> Expect.equal Nothing
+        ]
+
+
+
+-- CAPABILITY TESTS
+
+
+capabilityTests : Test
+capabilityTests =
+    describe "capability integration"
+        [ asyncTest "isAvailable creates a valid task"
+            (Notification.isAvailable
+                |> Task.mapError never
+                |> Task.map (\_ -> Expect.pass)
+            )
+        , asyncTest "checkPermission creates a valid task"
+            (Notification.checkPermission
+                |> Task.mapError never
+                |> Task.map (\_ -> Expect.pass)
+            )
+        , asyncTest "requestPermission creates a valid task"
+            (Notification.requestPermission UserActivated
+                |> Task.mapError never
+                |> Task.map (\_ -> Expect.pass)
+            )
+        ]

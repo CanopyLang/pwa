@@ -1,0 +1,94 @@
+module Test.Pwa.Update exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Pwa.Update as Update
+    exposing
+        ( UpdateState(..)
+        )
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa.Update"
+        [ updateStateToStringTests
+        , isUpdateAvailableTests
+        , dismissUpdateTests
+        ]
+
+
+
+-- UPDATE STATE TO STRING
+
+
+updateStateToStringTests : Test
+updateStateToStringTests =
+    describe "updateStateToString"
+        [ test "NoUpdate" <|
+            \() ->
+                Update.updateStateToString NoUpdate
+                    |> Expect.equal "no-update"
+        , test "UpdateAvailable" <|
+            \() ->
+                Update.updateStateToString UpdateAvailable
+                    |> Expect.equal "update-available"
+        , test "UpdateDismissed" <|
+            \() ->
+                Update.updateStateToString UpdateDismissed
+                    |> Expect.equal "update-dismissed"
+        ]
+
+
+
+-- IS UPDATE AVAILABLE
+
+
+isUpdateAvailableTests : Test
+isUpdateAvailableTests =
+    describe "isUpdateAvailable"
+        [ test "True for UpdateAvailable" <|
+            \() ->
+                Update.isUpdateAvailable UpdateAvailable
+                    |> Expect.equal True
+        , test "False for NoUpdate" <|
+            \() ->
+                Update.isUpdateAvailable NoUpdate
+                    |> Expect.equal False
+        , test "False for UpdateDismissed" <|
+            \() ->
+                Update.isUpdateAvailable UpdateDismissed
+                    |> Expect.equal False
+        ]
+
+
+
+-- DISMISS UPDATE
+
+
+dismissUpdateTests : Test
+dismissUpdateTests =
+    describe "dismissUpdate"
+        [ test "UpdateAvailable becomes UpdateDismissed" <|
+            \() ->
+                Update.dismissUpdate UpdateAvailable
+                    |> Update.updateStateToString
+                    |> Expect.equal "update-dismissed"
+        , test "NoUpdate stays NoUpdate" <|
+            \() ->
+                Update.dismissUpdate NoUpdate
+                    |> Update.updateStateToString
+                    |> Expect.equal "no-update"
+        , test "UpdateDismissed stays UpdateDismissed" <|
+            \() ->
+                Update.dismissUpdate UpdateDismissed
+                    |> Update.updateStateToString
+                    |> Expect.equal "update-dismissed"
+        ]

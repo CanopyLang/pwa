@@ -1,0 +1,90 @@
+module Pwa.ServiceWorker exposing
+    ( Registration
+    , UpdateViaCache(..)
+    , WorkerState(..)
+    , workerStateToString
+    , updateViaCacheToString
+    )
+
+
+{-| Service worker registration and lifecycle management types.
+
+This module provides the types needed to work with service worker
+registration, including lifecycle states and update cache policies.
+The actual browser API interaction is handled through the FFI layer.
+
+# Registration
+@docs Registration
+
+# State
+@docs WorkerState, workerStateToString
+
+# Cache Policy
+@docs UpdateViaCache, updateViaCacheToString
+
+-}
+
+
+{-| An opaque handle to a service worker registration. Obtained through
+the FFI registration flow and used to communicate with the service worker.
+-}
+type Registration
+    = Registration
+
+
+{-| How the browser checks for service worker script updates.
+
+  - `ImportsOnly`: Only check imported scripts for changes (default).
+  - `All`: Check all requests made by the service worker.
+  - `None`: Always fetch from the network, bypassing HTTP cache.
+-}
+type UpdateViaCache
+    = ImportsOnly
+    | All
+    | None
+
+
+{-| The lifecycle state of a service worker.
+-}
+type WorkerState
+    = Installing
+    | Installed
+    | Activating
+    | Activated
+    | Redundant
+
+
+{-| Convert a WorkerState to a human-readable string.
+-}
+workerStateToString : WorkerState -> String
+workerStateToString state =
+    case state of
+        Installing ->
+            "installing"
+
+        Installed ->
+            "installed"
+
+        Activating ->
+            "activating"
+
+        Activated ->
+            "activated"
+
+        Redundant ->
+            "redundant"
+
+
+{-| Convert an UpdateViaCache value to its Web API string.
+-}
+updateViaCacheToString : UpdateViaCache -> String
+updateViaCacheToString cache =
+    case cache of
+        ImportsOnly ->
+            "imports"
+
+        All ->
+            "all"
+
+        None ->
+            "none"

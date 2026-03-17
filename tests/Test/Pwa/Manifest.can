@@ -1,0 +1,619 @@
+module Test.Pwa.Manifest exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Json.Encode as E
+import Pwa.Manifest as Manifest
+    exposing
+        ( DisplayMode(..)
+        , Orientation(..)
+        , TextDirection(..)
+        , IconPurpose(..)
+        , FormFactor(..)
+        )
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa.Manifest"
+        [ displayModeTests
+        , orientationTests
+        , textDirectionTests
+        , iconPurposeTests
+        , formFactorTests
+        , defaultTests
+        , encodeIconTests
+        , encodeScreenshotTests
+        , encodeShortcutTests
+        , encodeRelatedAppTests
+        , encodeTests
+        , toStringTests
+        ]
+
+
+
+-- DISPLAY MODE
+
+
+displayModeTests : Test
+displayModeTests =
+    describe "displayModeToString"
+        [ test "Fullscreen" <|
+            \() ->
+                Manifest.displayModeToString Fullscreen
+                    |> Expect.equal "fullscreen"
+        , test "Standalone" <|
+            \() ->
+                Manifest.displayModeToString Standalone
+                    |> Expect.equal "standalone"
+        , test "MinimalUi" <|
+            \() ->
+                Manifest.displayModeToString MinimalUi
+                    |> Expect.equal "minimal-ui"
+        , test "WindowControlsOverlay" <|
+            \() ->
+                Manifest.displayModeToString WindowControlsOverlay
+                    |> Expect.equal "window-controls-overlay"
+        , test "BrowserMode" <|
+            \() ->
+                Manifest.displayModeToString BrowserMode
+                    |> Expect.equal "browser"
+        ]
+
+
+
+-- ORIENTATION
+
+
+orientationTests : Test
+orientationTests =
+    describe "orientationToString"
+        [ test "Any" <|
+            \() ->
+                Manifest.orientationToString Any
+                    |> Expect.equal "any"
+        , test "Natural" <|
+            \() ->
+                Manifest.orientationToString Natural
+                    |> Expect.equal "natural"
+        , test "Landscape" <|
+            \() ->
+                Manifest.orientationToString Landscape
+                    |> Expect.equal "landscape"
+        , test "Portrait" <|
+            \() ->
+                Manifest.orientationToString Portrait
+                    |> Expect.equal "portrait"
+        , test "PortraitPrimary" <|
+            \() ->
+                Manifest.orientationToString PortraitPrimary
+                    |> Expect.equal "portrait-primary"
+        , test "LandscapePrimary" <|
+            \() ->
+                Manifest.orientationToString LandscapePrimary
+                    |> Expect.equal "landscape-primary"
+        ]
+
+
+
+-- TEXT DIRECTION
+
+
+textDirectionTests : Test
+textDirectionTests =
+    describe "textDirectionToString"
+        [ test "LTR" <|
+            \() ->
+                Manifest.textDirectionToString LTR
+                    |> Expect.equal "ltr"
+        , test "RTL" <|
+            \() ->
+                Manifest.textDirectionToString RTL
+                    |> Expect.equal "rtl"
+        , test "Auto" <|
+            \() ->
+                Manifest.textDirectionToString Auto
+                    |> Expect.equal "auto"
+        ]
+
+
+
+-- ICON PURPOSE
+
+
+iconPurposeTests : Test
+iconPurposeTests =
+    describe "iconPurposeToString"
+        [ test "IconAny" <|
+            \() ->
+                Manifest.iconPurposeToString IconAny
+                    |> Expect.equal "any"
+        , test "Maskable" <|
+            \() ->
+                Manifest.iconPurposeToString Maskable
+                    |> Expect.equal "maskable"
+        , test "Monochrome" <|
+            \() ->
+                Manifest.iconPurposeToString Monochrome
+                    |> Expect.equal "monochrome"
+        , test "IconAnyMaskable" <|
+            \() ->
+                Manifest.iconPurposeToString IconAnyMaskable
+                    |> Expect.equal "any maskable"
+        ]
+
+
+
+-- FORM FACTOR
+
+
+formFactorTests : Test
+formFactorTests =
+    describe "formFactorToString"
+        [ test "Wide" <|
+            \() ->
+                Manifest.formFactorToString Wide
+                    |> Expect.equal "wide"
+        , test "Narrow" <|
+            \() ->
+                Manifest.formFactorToString Narrow
+                    |> Expect.equal "narrow"
+        ]
+
+
+
+-- DEFAULT
+
+
+defaultTests : Test
+defaultTests =
+    describe "default"
+        [ test "sets name" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "My App", startUrl = "/" }
+                in
+                m.name
+                    |> Expect.equal "My App"
+        , test "sets startUrl" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/index.html" }
+                in
+                m.startUrl
+                    |> Expect.equal "/index.html"
+        , test "defaults to Standalone display" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                Manifest.displayModeToString m.display
+                    |> Expect.equal "standalone"
+        , test "has no shortName" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                m.shortName
+                    |> Expect.equal Nothing
+        , test "has empty icons" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                List.length m.icons
+                    |> Expect.equal 0
+        , test "does not prefer related apps" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                m.preferRelatedApplications
+                    |> Expect.equal False
+        , test "has no theme color" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                m.themeColor
+                    |> Expect.equal Nothing
+        , test "has no background color" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                m.backgroundColor
+                    |> Expect.equal Nothing
+        , test "has no orientation" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                m.orientation
+                    |> Expect.equal Nothing
+        , test "has no description" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                m.description
+                    |> Expect.equal Nothing
+        ]
+
+
+
+-- ENCODE ICON
+
+
+encodeIconTests : Test
+encodeIconTests =
+    describe "encodeIcon"
+        [ test "encodes basic icon" <|
+            \() ->
+                let
+                    icon =
+                        { src = "/icon.png"
+                        , sizes = "192x192"
+                        , iconType = "image/png"
+                        , purpose = IconAny
+                        }
+                in
+                E.encode 0 (Manifest.encodeIcon icon)
+                    |> String.contains "\"src\":\"/icon.png\""
+                    |> Expect.equal True
+        , test "encodes maskable purpose" <|
+            \() ->
+                let
+                    icon =
+                        { src = "/icon.png"
+                        , sizes = "512x512"
+                        , iconType = "image/png"
+                        , purpose = Maskable
+                        }
+                in
+                E.encode 0 (Manifest.encodeIcon icon)
+                    |> String.contains "\"purpose\":\"maskable\""
+                    |> Expect.equal True
+        , test "encodes icon type" <|
+            \() ->
+                let
+                    icon =
+                        { src = "/icon.svg"
+                        , sizes = "any"
+                        , iconType = "image/svg+xml"
+                        , purpose = IconAny
+                        }
+                in
+                E.encode 0 (Manifest.encodeIcon icon)
+                    |> String.contains "\"type\":\"image/svg+xml\""
+                    |> Expect.equal True
+        ]
+
+
+
+-- ENCODE SCREENSHOT
+
+
+encodeScreenshotTests : Test
+encodeScreenshotTests =
+    describe "encodeScreenshot"
+        [ test "encodes basic screenshot" <|
+            \() ->
+                let
+                    shot =
+                        { src = "/screen.png"
+                        , sizes = "1280x720"
+                        , screenshotType = "image/png"
+                        , formFactor = Nothing
+                        , label = Nothing
+                        }
+                in
+                E.encode 0 (Manifest.encodeScreenshot shot)
+                    |> String.contains "\"src\":\"/screen.png\""
+                    |> Expect.equal True
+        , test "includes form factor when present" <|
+            \() ->
+                let
+                    shot =
+                        { src = "/screen.png"
+                        , sizes = "1280x720"
+                        , screenshotType = "image/png"
+                        , formFactor = Just Wide
+                        , label = Nothing
+                        }
+                in
+                E.encode 0 (Manifest.encodeScreenshot shot)
+                    |> String.contains "\"form_factor\":\"wide\""
+                    |> Expect.equal True
+        , test "includes label when present" <|
+            \() ->
+                let
+                    shot =
+                        { src = "/screen.png"
+                        , sizes = "1280x720"
+                        , screenshotType = "image/png"
+                        , formFactor = Nothing
+                        , label = Just "Home Screen"
+                        }
+                in
+                E.encode 0 (Manifest.encodeScreenshot shot)
+                    |> String.contains "\"label\":\"Home Screen\""
+                    |> Expect.equal True
+        ]
+
+
+
+-- ENCODE SHORTCUT
+
+
+encodeShortcutTests : Test
+encodeShortcutTests =
+    describe "encodeShortcut"
+        [ test "encodes basic shortcut" <|
+            \() ->
+                let
+                    sc =
+                        { name = "New Post"
+                        , shortName = Nothing
+                        , description = Nothing
+                        , url = "/new"
+                        , icons = []
+                        }
+                in
+                E.encode 0 (Manifest.encodeShortcut sc)
+                    |> String.contains "\"name\":\"New Post\""
+                    |> Expect.equal True
+        , test "includes short name when present" <|
+            \() ->
+                let
+                    sc =
+                        { name = "New Post"
+                        , shortName = Just "New"
+                        , description = Nothing
+                        , url = "/new"
+                        , icons = []
+                        }
+                in
+                E.encode 0 (Manifest.encodeShortcut sc)
+                    |> String.contains "\"short_name\":\"New\""
+                    |> Expect.equal True
+        , test "includes description when present" <|
+            \() ->
+                let
+                    sc =
+                        { name = "Settings"
+                        , shortName = Nothing
+                        , description = Just "App settings"
+                        , url = "/settings"
+                        , icons = []
+                        }
+                in
+                E.encode 0 (Manifest.encodeShortcut sc)
+                    |> String.contains "\"description\":\"App settings\""
+                    |> Expect.equal True
+        ]
+
+
+
+-- ENCODE RELATED APP
+
+
+encodeRelatedAppTests : Test
+encodeRelatedAppTests =
+    describe "encodeRelatedApp"
+        [ test "encodes basic related app" <|
+            \() ->
+                let
+                    app =
+                        { platform = "play"
+                        , url = "https://play.google.com/store/apps/details?id=com.example"
+                        , id = Nothing
+                        }
+                in
+                E.encode 0 (Manifest.encodeRelatedApp app)
+                    |> String.contains "\"platform\":\"play\""
+                    |> Expect.equal True
+        , test "includes id when present" <|
+            \() ->
+                let
+                    app =
+                        { platform = "play"
+                        , url = "https://play.google.com/"
+                        , id = Just "com.example.app"
+                        }
+                in
+                E.encode 0 (Manifest.encodeRelatedApp app)
+                    |> String.contains "\"id\":\"com.example.app\""
+                    |> Expect.equal True
+        ]
+
+
+
+-- ENCODE MANIFEST
+
+
+encodeTests : Test
+encodeTests =
+    describe "encode"
+        [ test "includes name" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "Test App", startUrl = "/" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"name\":\"Test App\""
+                    |> Expect.equal True
+        , test "includes start_url" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/start" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"start_url\":\"/start\""
+                    |> Expect.equal True
+        , test "includes display mode" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"display\":\"standalone\""
+                    |> Expect.equal True
+        , test "includes theme_color when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | themeColor = Just "#ff0000" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"theme_color\":\"#ff0000\""
+                    |> Expect.equal True
+        , test "excludes theme_color when Nothing" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "theme_color"
+                    |> Expect.equal False
+        , test "includes icons when non-empty" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | icons = [ { src = "/i.png", sizes = "48x48", iconType = "image/png", purpose = IconAny } ] }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"icons\""
+                    |> Expect.equal True
+        , test "excludes icons when empty" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"icons\""
+                    |> Expect.equal False
+        , test "includes prefer_related_applications when True" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | preferRelatedApplications = True }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"prefer_related_applications\":true"
+                    |> Expect.equal True
+        , test "excludes prefer_related_applications when False" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "prefer_related_applications"
+                    |> Expect.equal False
+        , test "includes short_name when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "My App", startUrl = "/" }
+                    m = { base | shortName = Just "App" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"short_name\":\"App\""
+                    |> Expect.equal True
+        , test "includes orientation when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | orientation = Just Portrait }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"orientation\":\"portrait\""
+                    |> Expect.equal True
+        , test "includes background_color when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | backgroundColor = Just "#ffffff" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"background_color\":\"#ffffff\""
+                    |> Expect.equal True
+        , test "includes description when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | description = Just "A test app" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"description\":\"A test app\""
+                    |> Expect.equal True
+        , test "includes scope when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | scope = Just "/app/" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"scope\":\"/app/\""
+                    |> Expect.equal True
+        , test "includes lang when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | lang = Just "en" }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"lang\":\"en\""
+                    |> Expect.equal True
+        , test "includes dir when set" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | dir = Just RTL }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"dir\":\"rtl\""
+                    |> Expect.equal True
+        , test "includes categories when non-empty" <|
+            \() ->
+                let
+                    base = Manifest.default { name = "App", startUrl = "/" }
+                    m = { base | categories = [ "productivity", "utilities" ] }
+                in
+                E.encode 0 (Manifest.encode m)
+                    |> String.contains "\"categories\""
+                    |> Expect.equal True
+        ]
+
+
+
+-- TO STRING
+
+
+toStringTests : Test
+toStringTests =
+    describe "toString"
+        [ test "produces valid JSON string" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "Test", startUrl = "/" }
+                in
+                Manifest.toString m
+                    |> String.contains "\"name\": \"Test\""
+                    |> Expect.equal True
+        , test "uses 2-space indentation" <|
+            \() ->
+                let
+                    m = Manifest.default { name = "App", startUrl = "/" }
+                in
+                Manifest.toString m
+                    |> String.contains "  \"name\""
+                    |> Expect.equal True
+        ]

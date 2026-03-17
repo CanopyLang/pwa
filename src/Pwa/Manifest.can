@@ -1,0 +1,518 @@
+module Pwa.Manifest exposing
+    ( Manifest
+    , DisplayMode(..)
+    , Orientation(..)
+    , TextDirection(..)
+    , Icon
+    , IconPurpose(..)
+    , Screenshot
+    , FormFactor(..)
+    , Shortcut
+    , RelatedApp
+    , encode
+    , toString
+    , default
+    , linkTag
+    , metaTags
+    , displayModeToString
+    , orientationToString
+    , textDirectionToString
+    , iconPurposeToString
+    , formFactorToString
+    , encodeIcon
+    , encodeScreenshot
+    , encodeShortcut
+    , encodeRelatedApp
+    )
+
+
+{-| Web App Manifest type-safe construction and JSON encoding.
+
+The Web App Manifest is a JSON file that provides metadata about a Progressive
+Web App, controlling how it appears when installed on a device. This module
+provides Canopy types that mirror the manifest specification, ensuring valid
+manifests at compile time.
+
+# Manifest
+@docs Manifest, default
+
+# Display
+@docs DisplayMode, displayModeToString
+
+# Orientation
+@docs Orientation, orientationToString
+
+# Text Direction
+@docs TextDirection, textDirectionToString
+
+# Icons
+@docs Icon, IconPurpose, iconPurposeToString
+
+# Screenshots
+@docs Screenshot, FormFactor, formFactorToString
+
+# Shortcuts and Related Apps
+@docs Shortcut, RelatedApp
+
+# Encoding
+@docs encode, toString
+
+# HTML Helpers
+@docs linkTag, metaTags
+
+-}
+
+
+import Json.Encode as E
+import Html exposing (Html)
+import Html.Attributes as Attr
+
+
+{-| Complete Web App Manifest configuration. All fields map directly to the
+W3C Web App Manifest specification. Required fields are `name` and `startUrl`;
+all others have sensible defaults via `default`.
+-}
+type alias Manifest =
+    { name : String
+    , shortName : Maybe String
+    , description : Maybe String
+    , startUrl : String
+    , display : DisplayMode
+    , orientation : Maybe Orientation
+    , themeColor : Maybe String
+    , backgroundColor : Maybe String
+    , icons : List Icon
+    , screenshots : List Screenshot
+    , categories : List String
+    , shortcuts : List Shortcut
+    , scope : Maybe String
+    , lang : Maybe String
+    , dir : Maybe TextDirection
+    , preferRelatedApplications : Bool
+    , relatedApplications : List RelatedApp
+    }
+
+
+{-| How the PWA is displayed when launched. Controls how much browser chrome
+is visible, from full immersion to a regular browser tab.
+-}
+type DisplayMode
+    = Fullscreen
+    | Standalone
+    | MinimalUi
+    | WindowControlsOverlay
+    | BrowserMode
+
+
+{-| Preferred screen orientation for the PWA. The browser may not honor this
+if the device or platform does not support orientation locking.
+-}
+type Orientation
+    = Any
+    | Natural
+    | Landscape
+    | Portrait
+    | PortraitPrimary
+    | LandscapePrimary
+
+
+{-| Text direction for the manifest's textual content.
+-}
+type TextDirection
+    = LTR
+    | RTL
+    | Auto
+
+
+{-| An application icon at a specific size, used on home screens,
+task switchers, and splash screens.
+-}
+type alias Icon =
+    { src : String
+    , sizes : String
+    , iconType : String
+    , purpose : IconPurpose
+    }
+
+
+{-| The purpose of an icon, indicating how the browser may render it.
+
+  - `IconAny`: General purpose icon.
+  - `Maskable`: Icon designed for adaptive icon masks (safe zone).
+  - `Monochrome`: Single-color icon for use with a fill color.
+  - `IconAnyMaskable`: Icon usable as both general and maskable.
+-}
+type IconPurpose
+    = IconAny
+    | Maskable
+    | Monochrome
+    | IconAnyMaskable
+
+
+{-| A screenshot for app store listings and install UI.
+-}
+type alias Screenshot =
+    { src : String
+    , sizes : String
+    , screenshotType : String
+    , formFactor : Maybe FormFactor
+    , label : Maybe String
+    }
+
+
+{-| The form factor a screenshot represents.
+-}
+type FormFactor
+    = Wide
+    | Narrow
+
+
+{-| An app shortcut that appears in long-press or right-click context menus
+on the installed PWA icon.
+-}
+type alias Shortcut =
+    { name : String
+    , shortName : Maybe String
+    , description : Maybe String
+    , url : String
+    , icons : List Icon
+    }
+
+
+{-| A related native application that can be suggested to the user.
+-}
+type alias RelatedApp =
+    { platform : String
+    , url : String
+    , id : Maybe String
+    }
+
+
+{-| Convert a DisplayMode to its manifest JSON string value.
+-}
+displayModeToString : DisplayMode -> String
+displayModeToString mode =
+    case mode of
+        Fullscreen ->
+            "fullscreen"
+
+        Standalone ->
+            "standalone"
+
+        MinimalUi ->
+            "minimal-ui"
+
+        WindowControlsOverlay ->
+            "window-controls-overlay"
+
+        BrowserMode ->
+            "browser"
+
+
+{-| Convert an Orientation to its manifest JSON string value.
+-}
+orientationToString : Orientation -> String
+orientationToString orientation =
+    case orientation of
+        Any ->
+            "any"
+
+        Natural ->
+            "natural"
+
+        Landscape ->
+            "landscape"
+
+        Portrait ->
+            "portrait"
+
+        PortraitPrimary ->
+            "portrait-primary"
+
+        LandscapePrimary ->
+            "landscape-primary"
+
+
+{-| Convert a TextDirection to its manifest JSON string value.
+-}
+textDirectionToString : TextDirection -> String
+textDirectionToString dir =
+    case dir of
+        LTR ->
+            "ltr"
+
+        RTL ->
+            "rtl"
+
+        Auto ->
+            "auto"
+
+
+{-| Convert an IconPurpose to its manifest JSON string value.
+-}
+iconPurposeToString : IconPurpose -> String
+iconPurposeToString purpose =
+    case purpose of
+        IconAny ->
+            "any"
+
+        Maskable ->
+            "maskable"
+
+        Monochrome ->
+            "monochrome"
+
+        IconAnyMaskable ->
+            "any maskable"
+
+
+{-| Convert a FormFactor to its manifest JSON string value.
+-}
+formFactorToString : FormFactor -> String
+formFactorToString factor =
+    case factor of
+        Wide ->
+            "wide"
+
+        Narrow ->
+            "narrow"
+
+
+{-| Encode a single icon as a JSON value.
+-}
+encodeIcon : Icon -> E.Value
+encodeIcon icon =
+    E.object
+        [ ( "src", E.string icon.src )
+        , ( "sizes", E.string icon.sizes )
+        , ( "type", E.string icon.iconType )
+        , ( "purpose", E.string (iconPurposeToString icon.purpose) )
+        ]
+
+
+{-| Encode a single screenshot as a JSON value.
+-}
+encodeScreenshot : Screenshot -> E.Value
+encodeScreenshot shot =
+    let
+        base =
+            [ ( "src", E.string shot.src )
+            , ( "sizes", E.string shot.sizes )
+            , ( "type", E.string shot.screenshotType )
+            ]
+
+        withFactor =
+            case shot.formFactor of
+                Just factor ->
+                    base ++ [ ( "form_factor", E.string (formFactorToString factor) ) ]
+
+                Nothing ->
+                    base
+
+        withLabel =
+            case shot.label of
+                Just label ->
+                    withFactor ++ [ ( "label", E.string label ) ]
+
+                Nothing ->
+                    withFactor
+    in
+    E.object withLabel
+
+
+{-| Encode a single shortcut as a JSON value.
+-}
+encodeShortcut : Shortcut -> E.Value
+encodeShortcut shortcut =
+    let
+        base =
+            [ ( "name", E.string shortcut.name )
+            , ( "url", E.string shortcut.url )
+            ]
+
+        withShortName =
+            case shortcut.shortName of
+                Just sn ->
+                    base ++ [ ( "short_name", E.string sn ) ]
+
+                Nothing ->
+                    base
+
+        withDesc =
+            case shortcut.description of
+                Just desc ->
+                    withShortName ++ [ ( "description", E.string desc ) ]
+
+                Nothing ->
+                    withShortName
+
+        withIcons =
+            case shortcut.icons of
+                [] ->
+                    withDesc
+
+                icons ->
+                    withDesc ++ [ ( "icons", E.list encodeIcon icons ) ]
+    in
+    E.object withIcons
+
+
+{-| Encode a related application as a JSON value.
+-}
+encodeRelatedApp : RelatedApp -> E.Value
+encodeRelatedApp app =
+    let
+        base =
+            [ ( "platform", E.string app.platform )
+            , ( "url", E.string app.url )
+            ]
+
+        withId =
+            case app.id of
+                Just appId ->
+                    base ++ [ ( "id", E.string appId ) ]
+
+                Nothing ->
+                    base
+    in
+    E.object withId
+
+
+{-| Encode a complete Manifest to a JSON Value. The output follows the
+W3C Web App Manifest specification, with optional fields omitted when
+set to Nothing or empty.
+-}
+encode : Manifest -> E.Value
+encode manifest =
+    let
+        required =
+            [ ( "name", E.string manifest.name )
+            , ( "start_url", E.string manifest.startUrl )
+            , ( "display", E.string (displayModeToString manifest.display) )
+            ]
+
+        optional =
+            encodeMaybe "short_name" E.string manifest.shortName
+                ++ encodeMaybe "description" E.string manifest.description
+                ++ encodeMaybe "orientation" (orientationToString >> E.string) manifest.orientation
+                ++ encodeMaybe "theme_color" E.string manifest.themeColor
+                ++ encodeMaybe "background_color" E.string manifest.backgroundColor
+                ++ encodeMaybe "scope" E.string manifest.scope
+                ++ encodeMaybe "lang" E.string manifest.lang
+                ++ encodeMaybe "dir" (textDirectionToString >> E.string) manifest.dir
+                ++ encodeNonEmpty "icons" encodeIcon manifest.icons
+                ++ encodeNonEmpty "screenshots" encodeScreenshot manifest.screenshots
+                ++ encodeNonEmpty "categories" E.string manifest.categories
+                ++ encodeNonEmpty "shortcuts" encodeShortcut manifest.shortcuts
+                ++ encodeNonEmpty "related_applications" encodeRelatedApp manifest.relatedApplications
+                ++ encodeBoolField "prefer_related_applications" manifest.preferRelatedApplications
+    in
+    E.object (required ++ optional)
+
+
+{-| Encode a Manifest to a JSON string representation.
+-}
+toString : Manifest -> String
+toString manifest =
+    E.encode 2 (encode manifest)
+
+
+{-| Create a default manifest with only the required fields set.
+All optional fields are initialized to Nothing, False, or empty lists.
+-}
+default : { name : String, startUrl : String } -> Manifest
+default config =
+    { name = config.name
+    , shortName = Nothing
+    , description = Nothing
+    , startUrl = config.startUrl
+    , display = Standalone
+    , orientation = Nothing
+    , themeColor = Nothing
+    , backgroundColor = Nothing
+    , icons = []
+    , screenshots = []
+    , categories = []
+    , shortcuts = []
+    , scope = Nothing
+    , lang = Nothing
+    , dir = Nothing
+    , preferRelatedApplications = False
+    , relatedApplications = []
+    }
+
+
+{-| Generate an HTML `<link>` tag for the manifest file.
+
+    Pwa.Manifest.linkTag "/manifest.json"
+    -- renders: <link rel="manifest" href="/manifest.json">
+-}
+linkTag : String -> Html msg
+linkTag href =
+    Html.node "link"
+        [ Attr.attribute "rel" "manifest"
+        , Attr.attribute "href" href
+        ]
+        []
+
+
+{-| Generate HTML `<meta>` tags for PWA-related metadata derived from
+the manifest. Includes theme-color and application-name when present.
+-}
+metaTags : Manifest -> List (Html msg)
+metaTags manifest =
+    let
+        themeTag =
+            case manifest.themeColor of
+                Just color ->
+                    [ Html.node "meta"
+                        [ Attr.attribute "name" "theme-color"
+                        , Attr.attribute "content" color
+                        ]
+                        []
+                    ]
+
+                Nothing ->
+                    []
+
+        nameTag =
+            [ Html.node "meta"
+                [ Attr.attribute "name" "application-name"
+                , Attr.attribute "content" manifest.name
+                ]
+                []
+            ]
+    in
+    themeTag ++ nameTag
+
+
+
+-- HELPERS
+
+
+encodeMaybe : String -> (a -> E.Value) -> Maybe a -> List ( String, E.Value )
+encodeMaybe key encoder maybeVal =
+    case maybeVal of
+        Just val ->
+            [ ( key, encoder val ) ]
+
+        Nothing ->
+            []
+
+
+encodeNonEmpty : String -> (a -> E.Value) -> List a -> List ( String, E.Value )
+encodeNonEmpty key encoder list =
+    case list of
+        [] ->
+            []
+
+        _ ->
+            [ ( key, E.list encoder list ) ]
+
+
+encodeBoolField : String -> Bool -> List ( String, E.Value )
+encodeBoolField key value =
+    if value then
+        [ ( key, E.bool True ) ]
+    else
+        []

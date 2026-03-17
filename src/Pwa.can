@@ -1,0 +1,180 @@
+module Pwa exposing
+    ( State
+    , Connectivity(..)
+    , RegistrationState(..)
+    , init
+    , isOnline
+    , isOffline
+    , hasUpdate
+    , isInstallable
+    , connectivityToString
+    , registrationStateToString
+    , setConnectivity
+    , setUpdateAvailable
+    , setInstallable
+    , setRegistrationState
+    )
+
+
+{-| Main PWA module providing application state types and helpers.
+
+Embed `State` in your application model to track PWA status including
+network connectivity, service worker registration, update availability,
+and installability.
+
+# State
+@docs State, init
+
+# Connectivity
+@docs Connectivity, connectivityToString, isOnline, isOffline
+
+# Registration
+@docs RegistrationState, registrationStateToString
+
+# Queries
+@docs hasUpdate, isInstallable
+
+# State Updates
+@docs setConnectivity, setUpdateAvailable, setInstallable, setRegistrationState
+
+-}
+
+
+import Pwa.ServiceWorker as ServiceWorker
+
+
+{-| PWA state to embed in your application model. Tracks the service worker
+registration lifecycle, network connectivity, and whether the app is
+installable or has a pending update.
+-}
+type alias State =
+    { registration : RegistrationState
+    , connectivity : Connectivity
+    , installable : Bool
+    , updateAvailable : Bool
+    }
+
+
+{-| Service worker registration lifecycle state.
+-}
+type RegistrationState
+    = NotRegistered
+    | Registering
+    | Registered
+    | RegistrationFailed String
+
+
+{-| Network connectivity status derived from the browser's online/offline events.
+-}
+type Connectivity
+    = Online
+    | Offline
+
+
+{-| Initialize PWA state with sensible defaults: not registered, online,
+not installable, no update available.
+-}
+init : State
+init =
+    { registration = NotRegistered
+    , connectivity = Online
+    , installable = False
+    , updateAvailable = False
+    }
+
+
+{-| Check if the application is currently online.
+-}
+isOnline : State -> Bool
+isOnline state =
+    case state.connectivity of
+        Online ->
+            True
+
+        Offline ->
+            False
+
+
+{-| Check if the application is currently offline.
+-}
+isOffline : State -> Bool
+isOffline state =
+    case state.connectivity of
+        Offline ->
+            True
+
+        Online ->
+            False
+
+
+{-| Check if a service worker update is available and waiting to activate.
+-}
+hasUpdate : State -> Bool
+hasUpdate state =
+    state.updateAvailable
+
+
+{-| Check if the app meets browser installability criteria. This is True
+when the browser has fired the `beforeinstallprompt` event.
+-}
+isInstallable : State -> Bool
+isInstallable state =
+    state.installable
+
+
+{-| Convert a Connectivity value to a human-readable string.
+-}
+connectivityToString : Connectivity -> String
+connectivityToString conn =
+    case conn of
+        Online ->
+            "online"
+
+        Offline ->
+            "offline"
+
+
+{-| Convert a RegistrationState to a human-readable string.
+-}
+registrationStateToString : RegistrationState -> String
+registrationStateToString regState =
+    case regState of
+        NotRegistered ->
+            "not-registered"
+
+        Registering ->
+            "registering"
+
+        Registered ->
+            "registered"
+
+        RegistrationFailed reason ->
+            "registration-failed: " ++ reason
+
+
+{-| Set the connectivity status on a PWA state.
+-}
+setConnectivity : Connectivity -> State -> State
+setConnectivity conn state =
+    { state | connectivity = conn }
+
+
+{-| Set whether an update is available.
+-}
+setUpdateAvailable : Bool -> State -> State
+setUpdateAvailable available state =
+    { state | updateAvailable = available }
+
+
+{-| Set whether the app is installable.
+-}
+setInstallable : Bool -> State -> State
+setInstallable installable state =
+    { state | installable = installable }
+
+
+{-| Set the registration state.
+-}
+setRegistrationState : RegistrationState -> State -> State
+setRegistrationState regState state =
+    { state | registration = regState }

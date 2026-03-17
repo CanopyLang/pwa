@@ -1,0 +1,51 @@
+module Pwa.Install exposing
+    ( InstallPrompt
+    , InstallChoice(..)
+    , installChoiceToString
+    )
+
+
+{-| Install prompt handling for Progressive Web Apps.
+
+The browser fires a `beforeinstallprompt` event when it determines that
+a web app meets the installability criteria (valid manifest, service worker,
+HTTPS). This module provides types for working with that event and the
+user's install choice.
+
+# Install Prompt
+@docs InstallPrompt
+
+# Install Choice
+@docs InstallChoice, installChoiceToString
+
+-}
+
+
+{-| An opaque handle to the deferred `beforeinstallprompt` browser event.
+This is captured by the FFI layer and passed to Canopy code, which can
+later trigger the native install dialog by passing it back to the FFI.
+-}
+type InstallPrompt
+    = InstallPrompt
+
+
+{-| The user's response to the install prompt dialog.
+
+  - `Accepted`: The user chose to install the application.
+  - `Dismissed`: The user dismissed the install dialog.
+-}
+type InstallChoice
+    = Accepted
+    | Dismissed
+
+
+{-| Convert an InstallChoice to a human-readable string.
+-}
+installChoiceToString : InstallChoice -> String
+installChoiceToString choice =
+    case choice of
+        Accepted ->
+            "accepted"
+
+        Dismissed ->
+            "dismissed"

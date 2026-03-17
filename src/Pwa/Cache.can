@@ -1,0 +1,394 @@
+module Pwa.Cache exposing
+    ( Strategy(..)
+    , CacheConfig
+    , MatchOptions
+    , Route
+    , PrecacheConfig
+    , Config
+    , FallbackConfig
+    , encode
+    , defaults
+    , staticAssets
+    , apiCalls
+    , images
+    , fonts
+    , navigationFallback
+    , defaultCacheConfig
+    , defaultMatchOptions
+    , encodeStrategy
+    , encodeCacheConfig
+    , encodeMatchOptions
+    , encodeRoute
+    , encodePrecacheConfig
+    , encodeFallbackConfig
+    , strategyToString
+    )
+
+
+{-| Cache strategy configuration for service workers.
+
+These types describe how a service worker should cache and serve resources.
+The configuration is encoded as JSON that a service worker script can consume
+to set up its caching behavior. This module does not interact with the
+Cache API directly; it produces configuration for a service worker you provide.
+
+# Strategies
+@docs Strategy, strategyToString
+
+# Configuration
+@docs CacheConfig, MatchOptions, defaultCacheConfig, defaultMatchOptions
+
+# Routes
+@docs Route, staticAssets, apiCalls, images, fonts, navigationFallback
+
+# Full Config
+@docs Config, PrecacheConfig, FallbackConfig, defaults
+
+# Encoding
+@docs encode, encodeStrategy, encodeCacheConfig, encodeMatchOptions
+@docs encodeRoute, encodePrecacheConfig, encodeFallbackConfig
+
+-}
+
+
+import Json.Encode as E
+
+
+{-| A caching strategy that determines how the service worker handles
+requests matching a route.
+
+  - `CacheFirst`: Serve from cache, falling back to network on miss.
+  - `NetworkFirst`: Try network first, falling back to cache on failure.
+  - `StaleWhileRevalidate`: Serve stale cache immediately while fetching fresh.
+  - `NetworkOnly`: Always use the network, never cache.
+  - `CacheOnly`: Always serve from cache, never hit the network.
+-}
+type Strategy
+    = CacheFirst CacheConfig
+    | NetworkFirst CacheConfig
+    | StaleWhileRevalidate CacheConfig
+    | NetworkOnly
+    | CacheOnly CacheConfig
+
+
+{-| Configuration for a named cache store, including eviction policies.
+-}
+type alias CacheConfig =
+    { cacheName : String
+    , maxEntries : Maybe Int
+    , maxAge : Maybe Int
+    , matchOptions : MatchOptions
+    }
+
+
+{-| Options controlling how cache lookups match requests.
+-}
+type alias MatchOptions =
+    { ignoreSearch : Bool
+    , ignoreMethod : Bool
+    , ignoreVary : Bool
+    }
+
+
+{-| A route mapping a URL pattern to a caching strategy.
+-}
+type alias Route =
+    { pattern : String
+    , method : Maybe String
+    , strategy : Strategy
+    }
+
+
+{-| URLs to cache during service worker installation.
+-}
+type alias PrecacheConfig =
+    { urls : List String
+    , revision : Maybe String
+    }
+
+
+{-| Complete service worker cache configuration.
+-}
+type alias Config =
+    { precache : PrecacheConfig
+    , routes : List Route
+    , fallback : Maybe FallbackConfig
+    }
+
+
+{-| Fallback resources served when the network is unavailable
+and no cache match exists.
+-}
+type alias FallbackConfig =
+    { document : Maybe String
+    , image : Maybe String
+    , font : Maybe String
+    }
+
+
+{-| Convert a Strategy to its string identifier.
+-}
+strategyToString : Strategy -> String
+strategyToString strategy =
+    case strategy of
+        CacheFirst _ ->
+            "CacheFirst"
+
+        NetworkFirst _ ->
+            "NetworkFirst"
+
+        StaleWhileRevalidate _ ->
+            "StaleWhileRevalidate"
+
+        NetworkOnly ->
+            "NetworkOnly"
+
+        CacheOnly _ ->
+            "CacheOnly"
+
+
+{-| Default match options: all fields False (exact matching).
+-}
+defaultMatchOptions : MatchOptions
+defaultMatchOptions =
+    { ignoreSearch = False
+    , ignoreMethod = False
+    , ignoreVary = False
+    }
+
+
+{-| Default cache config with sensible starting values.
+-}
+defaultCacheConfig : String -> CacheConfig
+defaultCacheConfig name =
+    { cacheName = name
+    , maxEntries = Nothing
+    , maxAge = Nothing
+    , matchOptions = defaultMatchOptions
+    }
+
+
+{-| Encode match options as JSON.
+-}
+encodeMatchOptions : MatchOptions -> E.Value
+encodeMatchOptions opts =
+    E.object
+        [ ( "ignoreSearch", E.bool opts.ignoreSearch )
+        , ( "ignoreMethod", E.bool opts.ignoreMethod )
+        , ( "ignoreVary", E.bool opts.ignoreVary )
+        ]
+
+
+{-| Encode cache config as JSON.
+-}
+encodeCacheConfig : CacheConfig -> E.Value
+encodeCacheConfig config =
+    let
+        base =
+            [ ( "cacheName", E.string config.cacheName )
+            , ( "matchOptions", encodeMatchOptions config.matchOptions )
+            ]
+
+        withEntries =
+            case config.maxEntries of
+                Just n ->
+                    base ++ [ ( "maxEntries", E.int n ) ]
+
+                Nothing ->
+                    base
+
+        withAge =
+            case config.maxAge of
+                Just n ->
+                    withEntries ++ [ ( "maxAge", E.int n ) ]
+
+                Nothing ->
+                    withEntries
+    in
+    E.object withAge
+
+
+{-| Encode a caching strategy as JSON, including its configuration.
+-}
+encodeStrategy : Strategy -> E.Value
+encodeStrategy strategy =
+    case strategy of
+        CacheFirst config ->
+            E.object
+                [ ( "type", E.string "CacheFirst" )
+                , ( "config", encodeCacheConfig config )
+                ]
+
+        NetworkFirst config ->
+            E.object
+                [ ( "type", E.string "NetworkFirst" )
+                , ( "config", encodeCacheConfig config )
+                ]
+
+        StaleWhileRevalidate config ->
+            E.object
+                [ ( "type", E.string "StaleWhileRevalidate" )
+                , ( "config", encodeCacheConfig config )
+                ]
+
+        NetworkOnly ->
+            E.object
+                [ ( "type", E.string "NetworkOnly" )
+                ]
+
+        CacheOnly config ->
+            E.object
+                [ ( "type", E.string "CacheOnly" )
+                , ( "config", encodeCacheConfig config )
+                ]
+
+
+{-| Encode a route as JSON.
+-}
+encodeRoute : Route -> E.Value
+encodeRoute route =
+    let
+        base =
+            [ ( "pattern", E.string route.pattern )
+            , ( "strategy", encodeStrategy route.strategy )
+            ]
+
+        withMethod =
+            case route.method of
+                Just m ->
+                    base ++ [ ( "method", E.string m ) ]
+
+                Nothing ->
+                    base
+    in
+    E.object withMethod
+
+
+{-| Encode precache configuration as JSON.
+-}
+encodePrecacheConfig : PrecacheConfig -> E.Value
+encodePrecacheConfig config =
+    let
+        base =
+            [ ( "urls", E.list E.string config.urls ) ]
+
+        withRev =
+            case config.revision of
+                Just rev ->
+                    base ++ [ ( "revision", E.string rev ) ]
+
+                Nothing ->
+                    base
+    in
+    E.object withRev
+
+
+{-| Encode fallback configuration as JSON.
+-}
+encodeFallbackConfig : FallbackConfig -> E.Value
+encodeFallbackConfig config =
+    let
+        pairs =
+            encodeMaybe "document" E.string config.document
+                ++ encodeMaybe "image" E.string config.image
+                ++ encodeMaybe "font" E.string config.font
+    in
+    E.object pairs
+
+
+{-| Encode the complete cache configuration as JSON.
+-}
+encode : Config -> E.Value
+encode config =
+    let
+        base =
+            [ ( "precache", encodePrecacheConfig config.precache )
+            , ( "routes", E.list encodeRoute config.routes )
+            ]
+
+        withFallback =
+            case config.fallback of
+                Just fb ->
+                    base ++ [ ( "fallback", encodeFallbackConfig fb ) ]
+
+                Nothing ->
+                    base
+    in
+    E.object withFallback
+
+
+{-| Sensible default configuration with empty precache and no routes.
+-}
+defaults : Config
+defaults =
+    { precache =
+        { urls = []
+        , revision = Nothing
+        }
+    , routes = []
+    , fallback = Nothing
+    }
+
+
+{-| A route matching common static asset file extensions.
+-}
+staticAssets : Strategy -> Route
+staticAssets strategy =
+    { pattern = "\\.(css|js|woff2?|ttf|eot|svg|png|jpe?g|gif|ico|webp)$"
+    , method = Nothing
+    , strategy = strategy
+    }
+
+
+{-| A route matching API calls to a given base path.
+-}
+apiCalls : String -> Strategy -> Route
+apiCalls basePath strategy =
+    { pattern = "^" ++ basePath
+    , method = Nothing
+    , strategy = strategy
+    }
+
+
+{-| A route matching common image file extensions.
+-}
+images : Strategy -> Route
+images strategy =
+    { pattern = "\\.(png|jpe?g|gif|ico|webp|svg|avif)$"
+    , method = Nothing
+    , strategy = strategy
+    }
+
+
+{-| A route matching common web font file extensions.
+-}
+fonts : Strategy -> Route
+fonts strategy =
+    { pattern = "\\.(woff2?|ttf|eot|otf)$"
+    , method = Nothing
+    , strategy = strategy
+    }
+
+
+{-| A route that serves a fallback document for navigation requests.
+-}
+navigationFallback : String -> Route
+navigationFallback fallbackUrl =
+    { pattern = "navigation"
+    , method = Just "GET"
+    , strategy = NetworkFirst (defaultCacheConfig "navigation-cache")
+    }
+
+
+
+-- HELPERS
+
+
+encodeMaybe : String -> (a -> E.Value) -> Maybe a -> List ( String, E.Value )
+encodeMaybe key encoder maybeVal =
+    case maybeVal of
+        Just val ->
+            [ ( key, encoder val ) ]
+
+        Nothing ->
+            []

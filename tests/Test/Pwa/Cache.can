@@ -1,0 +1,439 @@
+module Test.Pwa.Cache exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Json.Encode as E
+import Pwa.Cache as Cache
+    exposing
+        ( Strategy(..)
+        )
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa.Cache"
+        [ strategyToStringTests
+        , defaultMatchOptionsTests
+        , defaultCacheConfigTests
+        , encodeMatchOptionsTests
+        , encodeCacheConfigTests
+        , encodeStrategyTests
+        , encodeRouteTests
+        , encodePrecacheConfigTests
+        , encodeFallbackConfigTests
+        , encodeConfigTests
+        , defaultsTests
+        , routeHelperTests
+        ]
+
+
+
+-- STRATEGY TO STRING
+
+
+strategyToStringTests : Test
+strategyToStringTests =
+    describe "strategyToString"
+        [ test "CacheFirst" <|
+            \() ->
+                Cache.strategyToString (CacheFirst (Cache.defaultCacheConfig "test"))
+                    |> Expect.equal "CacheFirst"
+        , test "NetworkFirst" <|
+            \() ->
+                Cache.strategyToString (NetworkFirst (Cache.defaultCacheConfig "test"))
+                    |> Expect.equal "NetworkFirst"
+        , test "StaleWhileRevalidate" <|
+            \() ->
+                Cache.strategyToString (StaleWhileRevalidate (Cache.defaultCacheConfig "test"))
+                    |> Expect.equal "StaleWhileRevalidate"
+        , test "NetworkOnly" <|
+            \() ->
+                Cache.strategyToString NetworkOnly
+                    |> Expect.equal "NetworkOnly"
+        , test "CacheOnly" <|
+            \() ->
+                Cache.strategyToString (CacheOnly (Cache.defaultCacheConfig "test"))
+                    |> Expect.equal "CacheOnly"
+        ]
+
+
+
+-- DEFAULT MATCH OPTIONS
+
+
+defaultMatchOptionsTests : Test
+defaultMatchOptionsTests =
+    describe "defaultMatchOptions"
+        [ test "ignoreSearch is False" <|
+            \() ->
+                Cache.defaultMatchOptions.ignoreSearch
+                    |> Expect.equal False
+        , test "ignoreMethod is False" <|
+            \() ->
+                Cache.defaultMatchOptions.ignoreMethod
+                    |> Expect.equal False
+        , test "ignoreVary is False" <|
+            \() ->
+                Cache.defaultMatchOptions.ignoreVary
+                    |> Expect.equal False
+        ]
+
+
+
+-- DEFAULT CACHE CONFIG
+
+
+defaultCacheConfigTests : Test
+defaultCacheConfigTests =
+    describe "defaultCacheConfig"
+        [ test "sets cache name" <|
+            \() ->
+                (Cache.defaultCacheConfig "my-cache").cacheName
+                    |> Expect.equal "my-cache"
+        , test "maxEntries is Nothing" <|
+            \() ->
+                (Cache.defaultCacheConfig "c").maxEntries
+                    |> Expect.equal Nothing
+        , test "maxAge is Nothing" <|
+            \() ->
+                (Cache.defaultCacheConfig "c").maxAge
+                    |> Expect.equal Nothing
+        ]
+
+
+
+-- ENCODE MATCH OPTIONS
+
+
+encodeMatchOptionsTests : Test
+encodeMatchOptionsTests =
+    describe "encodeMatchOptions"
+        [ test "encodes all-false options" <|
+            \() ->
+                E.encode 0 (Cache.encodeMatchOptions Cache.defaultMatchOptions)
+                    |> String.contains "\"ignoreSearch\":false"
+                    |> Expect.equal True
+        , test "encodes ignoreSearch true" <|
+            \() ->
+                let
+                    opts = { ignoreSearch = True, ignoreMethod = False, ignoreVary = False }
+                in
+                E.encode 0 (Cache.encodeMatchOptions opts)
+                    |> String.contains "\"ignoreSearch\":true"
+                    |> Expect.equal True
+        ]
+
+
+
+-- ENCODE CACHE CONFIG
+
+
+encodeCacheConfigTests : Test
+encodeCacheConfigTests =
+    describe "encodeCacheConfig"
+        [ test "includes cacheName" <|
+            \() ->
+                E.encode 0 (Cache.encodeCacheConfig (Cache.defaultCacheConfig "static"))
+                    |> String.contains "\"cacheName\":\"static\""
+                    |> Expect.equal True
+        , test "includes maxEntries when set" <|
+            \() ->
+                let
+                    config = Cache.defaultCacheConfig "test"
+                    withEntries = { config | maxEntries = Just 50 }
+                in
+                E.encode 0 (Cache.encodeCacheConfig withEntries)
+                    |> String.contains "\"maxEntries\":50"
+                    |> Expect.equal True
+        , test "includes maxAge when set" <|
+            \() ->
+                let
+                    config = Cache.defaultCacheConfig "test"
+                    withAge = { config | maxAge = Just 3600 }
+                in
+                E.encode 0 (Cache.encodeCacheConfig withAge)
+                    |> String.contains "\"maxAge\":3600"
+                    |> Expect.equal True
+        , test "excludes maxEntries when Nothing" <|
+            \() ->
+                E.encode 0 (Cache.encodeCacheConfig (Cache.defaultCacheConfig "test"))
+                    |> String.contains "maxEntries"
+                    |> Expect.equal False
+        ]
+
+
+
+-- ENCODE STRATEGY
+
+
+encodeStrategyTests : Test
+encodeStrategyTests =
+    describe "encodeStrategy"
+        [ test "CacheFirst includes type" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy (CacheFirst (Cache.defaultCacheConfig "cf")))
+                    |> String.contains "\"type\":\"CacheFirst\""
+                    |> Expect.equal True
+        , test "NetworkFirst includes type" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy (NetworkFirst (Cache.defaultCacheConfig "nf")))
+                    |> String.contains "\"type\":\"NetworkFirst\""
+                    |> Expect.equal True
+        , test "StaleWhileRevalidate includes type" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy (StaleWhileRevalidate (Cache.defaultCacheConfig "swr")))
+                    |> String.contains "\"type\":\"StaleWhileRevalidate\""
+                    |> Expect.equal True
+        , test "NetworkOnly includes type" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy NetworkOnly)
+                    |> String.contains "\"type\":\"NetworkOnly\""
+                    |> Expect.equal True
+        , test "CacheOnly includes type" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy (CacheOnly (Cache.defaultCacheConfig "co")))
+                    |> String.contains "\"type\":\"CacheOnly\""
+                    |> Expect.equal True
+        , test "CacheFirst includes config" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy (CacheFirst (Cache.defaultCacheConfig "test")))
+                    |> String.contains "\"config\""
+                    |> Expect.equal True
+        , test "NetworkOnly has no config" <|
+            \() ->
+                E.encode 0 (Cache.encodeStrategy NetworkOnly)
+                    |> String.contains "\"config\""
+                    |> Expect.equal False
+        ]
+
+
+
+-- ENCODE ROUTE
+
+
+encodeRouteTests : Test
+encodeRouteTests =
+    describe "encodeRoute"
+        [ test "includes pattern" <|
+            \() ->
+                let
+                    route = { pattern = "\\.js$", method = Nothing, strategy = NetworkOnly }
+                in
+                E.encode 0 (Cache.encodeRoute route)
+                    |> String.contains "\"pattern\""
+                    |> Expect.equal True
+        , test "includes method when set" <|
+            \() ->
+                let
+                    route = { pattern = "/api", method = Just "POST", strategy = NetworkOnly }
+                in
+                E.encode 0 (Cache.encodeRoute route)
+                    |> String.contains "\"method\":\"POST\""
+                    |> Expect.equal True
+        , test "excludes method when Nothing" <|
+            \() ->
+                let
+                    route = { pattern = "/api", method = Nothing, strategy = NetworkOnly }
+                in
+                E.encode 0 (Cache.encodeRoute route)
+                    |> String.contains "\"method\""
+                    |> Expect.equal False
+        ]
+
+
+
+-- ENCODE PRECACHE CONFIG
+
+
+encodePrecacheConfigTests : Test
+encodePrecacheConfigTests =
+    describe "encodePrecacheConfig"
+        [ test "includes urls" <|
+            \() ->
+                let
+                    config = { urls = [ "/index.html", "/app.js" ], revision = Nothing }
+                in
+                E.encode 0 (Cache.encodePrecacheConfig config)
+                    |> String.contains "\"urls\""
+                    |> Expect.equal True
+        , test "includes revision when set" <|
+            \() ->
+                let
+                    config = { urls = [], revision = Just "v1" }
+                in
+                E.encode 0 (Cache.encodePrecacheConfig config)
+                    |> String.contains "\"revision\":\"v1\""
+                    |> Expect.equal True
+        , test "excludes revision when Nothing" <|
+            \() ->
+                let
+                    config = { urls = [], revision = Nothing }
+                in
+                E.encode 0 (Cache.encodePrecacheConfig config)
+                    |> String.contains "revision"
+                    |> Expect.equal False
+        ]
+
+
+
+-- ENCODE FALLBACK CONFIG
+
+
+encodeFallbackConfigTests : Test
+encodeFallbackConfigTests =
+    describe "encodeFallbackConfig"
+        [ test "includes document when set" <|
+            \() ->
+                let
+                    fb = { document = Just "/offline.html", image = Nothing, font = Nothing }
+                in
+                E.encode 0 (Cache.encodeFallbackConfig fb)
+                    |> String.contains "\"document\":\"/offline.html\""
+                    |> Expect.equal True
+        , test "includes image when set" <|
+            \() ->
+                let
+                    fb = { document = Nothing, image = Just "/fallback.png", font = Nothing }
+                in
+                E.encode 0 (Cache.encodeFallbackConfig fb)
+                    |> String.contains "\"image\":\"/fallback.png\""
+                    |> Expect.equal True
+        , test "includes font when set" <|
+            \() ->
+                let
+                    fb = { document = Nothing, image = Nothing, font = Just "/fallback.woff2" }
+                in
+                E.encode 0 (Cache.encodeFallbackConfig fb)
+                    |> String.contains "\"font\":\"/fallback.woff2\""
+                    |> Expect.equal True
+        , test "omits fields that are Nothing" <|
+            \() ->
+                let
+                    fb = { document = Nothing, image = Nothing, font = Nothing }
+                in
+                E.encode 0 (Cache.encodeFallbackConfig fb)
+                    |> Expect.equal "{}"
+        ]
+
+
+
+-- ENCODE CONFIG
+
+
+encodeConfigTests : Test
+encodeConfigTests =
+    describe "encode"
+        [ test "includes precache" <|
+            \() ->
+                E.encode 0 (Cache.encode Cache.defaults)
+                    |> String.contains "\"precache\""
+                    |> Expect.equal True
+        , test "includes routes" <|
+            \() ->
+                E.encode 0 (Cache.encode Cache.defaults)
+                    |> String.contains "\"routes\""
+                    |> Expect.equal True
+        , test "excludes fallback when Nothing" <|
+            \() ->
+                E.encode 0 (Cache.encode Cache.defaults)
+                    |> String.contains "\"fallback\""
+                    |> Expect.equal False
+        , test "includes fallback when set" <|
+            \() ->
+                let
+                    config =
+                        { precache = { urls = [], revision = Nothing }
+                        , routes = []
+                        , fallback = Just { document = Just "/off.html", image = Nothing, font = Nothing }
+                        }
+                in
+                E.encode 0 (Cache.encode config)
+                    |> String.contains "\"fallback\""
+                    |> Expect.equal True
+        ]
+
+
+
+-- DEFAULTS
+
+
+defaultsTests : Test
+defaultsTests =
+    describe "defaults"
+        [ test "has empty precache urls" <|
+            \() ->
+                List.length Cache.defaults.precache.urls
+                    |> Expect.equal 0
+        , test "has no revision" <|
+            \() ->
+                Cache.defaults.precache.revision
+                    |> Expect.equal Nothing
+        , test "has empty routes" <|
+            \() ->
+                List.length Cache.defaults.routes
+                    |> Expect.equal 0
+        , test "has no fallback" <|
+            \() ->
+                Cache.defaults.fallback
+                    |> Expect.equal Nothing
+        ]
+
+
+
+-- ROUTE HELPERS
+
+
+routeHelperTests : Test
+routeHelperTests =
+    describe "route helpers"
+        [ test "staticAssets has file extension pattern" <|
+            \() ->
+                let
+                    route = Cache.staticAssets NetworkOnly
+                in
+                String.contains ".css" route.pattern
+                    |> Expect.equal True
+        , test "apiCalls uses base path" <|
+            \() ->
+                let
+                    route = Cache.apiCalls "/api/v1" NetworkOnly
+                in
+                String.contains "/api/v1" route.pattern
+                    |> Expect.equal True
+        , test "images has image extension pattern" <|
+            \() ->
+                let
+                    route = Cache.images NetworkOnly
+                in
+                String.contains ".png" route.pattern
+                    |> Expect.equal True
+        , test "fonts has font extension pattern" <|
+            \() ->
+                let
+                    route = Cache.fonts NetworkOnly
+                in
+                String.contains ".woff" route.pattern
+                    |> Expect.equal True
+        , test "navigationFallback uses GET method" <|
+            \() ->
+                let
+                    route = Cache.navigationFallback "/offline.html"
+                in
+                route.method
+                    |> Expect.equal (Just "GET")
+        , test "staticAssets has no method" <|
+            \() ->
+                let
+                    route = Cache.staticAssets NetworkOnly
+                in
+                route.method
+                    |> Expect.equal Nothing
+        ]

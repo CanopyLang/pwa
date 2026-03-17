@@ -1,0 +1,69 @@
+module Pwa.Update exposing
+    ( UpdateState(..)
+    , updateStateToString
+    , isUpdateAvailable
+    , dismissUpdate
+    )
+
+
+{-| Update detection and handling for Progressive Web Apps.
+
+When a new service worker version is installed and waiting to activate,
+this module provides state tracking and user-facing update management.
+
+# State
+@docs UpdateState, updateStateToString, isUpdateAvailable, dismissUpdate
+
+-}
+
+
+{-| The current state of a pending PWA update.
+
+  - `NoUpdate`: No update is available.
+  - `UpdateAvailable`: A new service worker is installed and waiting.
+  - `UpdateDismissed`: The user dismissed the update notification.
+-}
+type UpdateState
+    = NoUpdate
+    | UpdateAvailable
+    | UpdateDismissed
+
+
+{-| Convert an UpdateState to a human-readable string.
+-}
+updateStateToString : UpdateState -> String
+updateStateToString state =
+    case state of
+        NoUpdate ->
+            "no-update"
+
+        UpdateAvailable ->
+            "update-available"
+
+        UpdateDismissed ->
+            "update-dismissed"
+
+
+{-| Check whether an update is currently available.
+-}
+isUpdateAvailable : UpdateState -> Bool
+isUpdateAvailable state =
+    case state of
+        UpdateAvailable ->
+            True
+
+        _ ->
+            False
+
+
+{-| Dismiss the current update notification. Changes `UpdateAvailable`
+to `UpdateDismissed`. Other states are unchanged.
+-}
+dismissUpdate : UpdateState -> UpdateState
+dismissUpdate state =
+    case state of
+        UpdateAvailable ->
+            UpdateDismissed
+
+        other ->
+            other

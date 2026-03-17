@@ -1,0 +1,41 @@
+module Test.Pwa.Install exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Pwa.Install as Install
+    exposing
+        ( InstallChoice(..)
+        )
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa.Install"
+        [ installChoiceToStringTests
+        ]
+
+
+
+-- INSTALL CHOICE TO STRING
+
+
+installChoiceToStringTests : Test
+installChoiceToStringTests =
+    describe "installChoiceToString"
+        [ test "Accepted" <|
+            \() ->
+                Install.installChoiceToString Accepted
+                    |> Expect.equal "accepted"
+        , test "Dismissed" <|
+            \() ->
+                Install.installChoiceToString Dismissed
+                    |> Expect.equal "dismissed"
+        ]

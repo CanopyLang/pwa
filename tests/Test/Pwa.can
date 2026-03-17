@@ -1,0 +1,292 @@
+module Test.Pwa exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Pwa
+    exposing
+        ( Connectivity(..)
+        , RegistrationState(..)
+        )
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa"
+        [ initTests
+        , isOnlineTests
+        , isOfflineTests
+        , hasUpdateTests
+        , isInstallableTests
+        , connectivityToStringTests
+        , registrationStateToStringTests
+        , setConnectivityTests
+        , setUpdateAvailableTests
+        , setInstallableTests
+        , setRegistrationStateTests
+        ]
+
+
+
+-- INIT
+
+
+initTests : Test
+initTests =
+    describe "init"
+        [ test "starts with NotRegistered" <|
+            \() ->
+                Pwa.init.registration
+                    |> Pwa.registrationStateToString
+                    |> Expect.equal "not-registered"
+        , test "starts Online" <|
+            \() ->
+                Pwa.isOnline Pwa.init
+                    |> Expect.equal True
+        , test "starts not installable" <|
+            \() ->
+                Pwa.isInstallable Pwa.init
+                    |> Expect.equal False
+        , test "starts with no update" <|
+            \() ->
+                Pwa.hasUpdate Pwa.init
+                    |> Expect.equal False
+        ]
+
+
+
+-- IS ONLINE
+
+
+isOnlineTests : Test
+isOnlineTests =
+    describe "isOnline"
+        [ test "returns True when Online" <|
+            \() ->
+                Pwa.isOnline { registration = NotRegistered, connectivity = Online, installable = False, updateAvailable = False }
+                    |> Expect.equal True
+        , test "returns False when Offline" <|
+            \() ->
+                Pwa.isOnline { registration = NotRegistered, connectivity = Offline, installable = False, updateAvailable = False }
+                    |> Expect.equal False
+        ]
+
+
+
+-- IS OFFLINE
+
+
+isOfflineTests : Test
+isOfflineTests =
+    describe "isOffline"
+        [ test "returns True when Offline" <|
+            \() ->
+                Pwa.isOffline (Pwa.setConnectivity Offline Pwa.init)
+                    |> Expect.equal True
+        , test "returns False when Online" <|
+            \() ->
+                Pwa.isOffline Pwa.init
+                    |> Expect.equal False
+        ]
+
+
+
+-- HAS UPDATE
+
+
+hasUpdateTests : Test
+hasUpdateTests =
+    describe "hasUpdate"
+        [ test "returns False by default" <|
+            \() ->
+                Pwa.hasUpdate Pwa.init
+                    |> Expect.equal False
+        , test "returns True when update available" <|
+            \() ->
+                Pwa.hasUpdate (Pwa.setUpdateAvailable True Pwa.init)
+                    |> Expect.equal True
+        , test "returns False when explicitly set to False" <|
+            \() ->
+                Pwa.hasUpdate (Pwa.setUpdateAvailable False Pwa.init)
+                    |> Expect.equal False
+        ]
+
+
+
+-- IS INSTALLABLE
+
+
+isInstallableTests : Test
+isInstallableTests =
+    describe "isInstallable"
+        [ test "returns False by default" <|
+            \() ->
+                Pwa.isInstallable Pwa.init
+                    |> Expect.equal False
+        , test "returns True when set installable" <|
+            \() ->
+                Pwa.isInstallable (Pwa.setInstallable True Pwa.init)
+                    |> Expect.equal True
+        ]
+
+
+
+-- CONNECTIVITY TO STRING
+
+
+connectivityToStringTests : Test
+connectivityToStringTests =
+    describe "connectivityToString"
+        [ test "Online becomes online" <|
+            \() ->
+                Pwa.connectivityToString Online
+                    |> Expect.equal "online"
+        , test "Offline becomes offline" <|
+            \() ->
+                Pwa.connectivityToString Offline
+                    |> Expect.equal "offline"
+        ]
+
+
+
+-- REGISTRATION STATE TO STRING
+
+
+registrationStateToStringTests : Test
+registrationStateToStringTests =
+    describe "registrationStateToString"
+        [ test "NotRegistered" <|
+            \() ->
+                Pwa.registrationStateToString NotRegistered
+                    |> Expect.equal "not-registered"
+        , test "Registering" <|
+            \() ->
+                Pwa.registrationStateToString Registering
+                    |> Expect.equal "registering"
+        , test "Registered" <|
+            \() ->
+                Pwa.registrationStateToString Registered
+                    |> Expect.equal "registered"
+        , test "RegistrationFailed with reason" <|
+            \() ->
+                Pwa.registrationStateToString (RegistrationFailed "network error")
+                    |> Expect.equal "registration-failed: network error"
+        , test "RegistrationFailed with empty reason" <|
+            \() ->
+                Pwa.registrationStateToString (RegistrationFailed "")
+                    |> Expect.equal "registration-failed: "
+        ]
+
+
+
+-- SET CONNECTIVITY
+
+
+setConnectivityTests : Test
+setConnectivityTests =
+    describe "setConnectivity"
+        [ test "sets to Offline" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setConnectivity Offline
+                    |> Pwa.isOnline
+                    |> Expect.equal False
+        , test "sets to Online" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setConnectivity Offline
+                    |> Pwa.setConnectivity Online
+                    |> Pwa.isOnline
+                    |> Expect.equal True
+        , test "preserves other fields" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setInstallable True
+                    |> Pwa.setConnectivity Offline
+                    |> Pwa.isInstallable
+                    |> Expect.equal True
+        ]
+
+
+
+-- SET UPDATE AVAILABLE
+
+
+setUpdateAvailableTests : Test
+setUpdateAvailableTests =
+    describe "setUpdateAvailable"
+        [ test "sets update available to True" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setUpdateAvailable True
+                    |> Pwa.hasUpdate
+                    |> Expect.equal True
+        , test "sets update available to False" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setUpdateAvailable True
+                    |> Pwa.setUpdateAvailable False
+                    |> Pwa.hasUpdate
+                    |> Expect.equal False
+        ]
+
+
+
+-- SET INSTALLABLE
+
+
+setInstallableTests : Test
+setInstallableTests =
+    describe "setInstallable"
+        [ test "sets installable to True" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setInstallable True
+                    |> Pwa.isInstallable
+                    |> Expect.equal True
+        , test "preserves connectivity" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setConnectivity Offline
+                    |> Pwa.setInstallable True
+                    |> Pwa.isOffline
+                    |> Expect.equal True
+        ]
+
+
+
+-- SET REGISTRATION STATE
+
+
+setRegistrationStateTests : Test
+setRegistrationStateTests =
+    describe "setRegistrationState"
+        [ test "sets to Registering" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setRegistrationState Registering
+                    |> .registration
+                    |> Pwa.registrationStateToString
+                    |> Expect.equal "registering"
+        , test "sets to Registered" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setRegistrationState Registered
+                    |> .registration
+                    |> Pwa.registrationStateToString
+                    |> Expect.equal "registered"
+        , test "sets to RegistrationFailed" <|
+            \() ->
+                Pwa.init
+                    |> Pwa.setRegistrationState (RegistrationFailed "timeout")
+                    |> .registration
+                    |> Pwa.registrationStateToString
+                    |> Expect.equal "registration-failed: timeout"
+        ]

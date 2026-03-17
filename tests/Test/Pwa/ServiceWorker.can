@@ -1,0 +1,77 @@
+module Test.Pwa.ServiceWorker exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Pwa.ServiceWorker as SW
+    exposing
+        ( WorkerState(..)
+        , UpdateViaCache(..)
+        )
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Pwa.ServiceWorker"
+        [ workerStateToStringTests
+        , updateViaCacheToStringTests
+        ]
+
+
+
+-- WORKER STATE TO STRING
+
+
+workerStateToStringTests : Test
+workerStateToStringTests =
+    describe "workerStateToString"
+        [ test "Installing" <|
+            \() ->
+                SW.workerStateToString Installing
+                    |> Expect.equal "installing"
+        , test "Installed" <|
+            \() ->
+                SW.workerStateToString Installed
+                    |> Expect.equal "installed"
+        , test "Activating" <|
+            \() ->
+                SW.workerStateToString Activating
+                    |> Expect.equal "activating"
+        , test "Activated" <|
+            \() ->
+                SW.workerStateToString Activated
+                    |> Expect.equal "activated"
+        , test "Redundant" <|
+            \() ->
+                SW.workerStateToString Redundant
+                    |> Expect.equal "redundant"
+        ]
+
+
+
+-- UPDATE VIA CACHE TO STRING
+
+
+updateViaCacheToStringTests : Test
+updateViaCacheToStringTests =
+    describe "updateViaCacheToString"
+        [ test "ImportsOnly" <|
+            \() ->
+                SW.updateViaCacheToString ImportsOnly
+                    |> Expect.equal "imports"
+        , test "All" <|
+            \() ->
+                SW.updateViaCacheToString All
+                    |> Expect.equal "all"
+        , test "None" <|
+            \() ->
+                SW.updateViaCacheToString None
+                    |> Expect.equal "none"
+        ]
