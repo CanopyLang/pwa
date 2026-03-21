@@ -22,7 +22,7 @@ var _Pwa_registration = null;
 
 /**
  * Register a service worker.
- * @canopy-type String -> String -> String -> Task Never ()
+ * @canopy-type String -> String -> String -> Task String ()
  * @name registerServiceWorker
  */
 var registerServiceWorker = F3(function(scriptUrl, scope, updateViaCache)
@@ -31,7 +31,7 @@ var registerServiceWorker = F3(function(scriptUrl, scope, updateViaCache)
 	{
 		if (typeof navigator === 'undefined' || !navigator.serviceWorker)
 		{
-			callback(_Scheduler_succeed(_Pwa_unit));
+			callback(_Scheduler_fail('ServiceWorker API is not available'));
 			return;
 		}
 
@@ -47,7 +47,7 @@ var registerServiceWorker = F3(function(scriptUrl, scope, updateViaCache)
 			})
 			.catch(function(err)
 			{
-				callback(_Scheduler_succeed(_Pwa_unit));
+				callback(_Scheduler_fail(err && err.message ? err.message : String(err)));
 			});
 	});
 });

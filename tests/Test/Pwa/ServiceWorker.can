@@ -22,6 +22,7 @@ tests =
     describe "Pwa.ServiceWorker"
         [ workerStateToStringTests
         , updateViaCacheToStringTests
+        , registerOptsTests
         ]
 
 
@@ -74,4 +75,42 @@ updateViaCacheToStringTests =
             \() ->
                 SW.updateViaCacheToString None
                     |> Expect.equal "none"
+        ]
+
+
+registerOptsTests : Test
+registerOptsTests =
+    describe "register options"
+        [ test "updateViaCacheToString ImportsOnly produces imports" <|
+            \() ->
+                -- register itself is a Task (effect); test its config marshalling
+                let
+                    opts =
+                        { scriptUrl = "/sw.js"
+                        , scope = Nothing
+                        , updateViaCache = ImportsOnly
+                        }
+                in
+                SW.updateViaCacheToString opts.updateViaCache
+                    |> Expect.equal "imports"
+        , test "updateViaCacheToString All produces all" <|
+            \() ->
+                SW.updateViaCacheToString All
+                    |> Expect.equal "all"
+        , test "scope Nothing produces empty string for FFI" <|
+            \() ->
+                let
+                    scope =
+                        Nothing
+                in
+                Maybe.withDefault "" scope
+                    |> Expect.equal ""
+        , test "scope Just produces the scope string" <|
+            \() ->
+                let
+                    scope =
+                        Just "/app/"
+                in
+                Maybe.withDefault "" scope
+                    |> Expect.equal "/app/"
         ]

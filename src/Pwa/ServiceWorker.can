@@ -4,6 +4,9 @@ module Pwa.ServiceWorker exposing
     , WorkerState(..)
     , workerStateToString
     , updateViaCacheToString
+    , register
+    , skipWaiting
+    , checkForUpdate
     )
 
 
@@ -11,10 +14,9 @@ module Pwa.ServiceWorker exposing
 
 This module provides the types needed to work with service worker
 registration, including lifecycle states and update cache policies.
-The actual browser API interaction is handled through the FFI layer.
 
 # Registration
-@docs Registration
+@docs Registration, register
 
 # State
 @docs WorkerState, workerStateToString
@@ -22,7 +24,15 @@ The actual browser API interaction is handled through the FFI layer.
 # Cache Policy
 @docs UpdateViaCache, updateViaCacheToString
 
+# Commands
+@docs skipWaiting, checkForUpdate
+
 -}
+
+
+import Task exposing (Task)
+
+foreign import javascript "external/pwa.js" as PwaFFI
 
 
 {-| An opaque handle to a service worker registration. Obtained through
@@ -88,3 +98,51 @@ updateViaCacheToString cache =
 
         None ->
             "none"
+
+
+{-| Register a service worker script.
+
+Returns a Task that fails with a human-readable error string if registration
+fails (e.g., script not found, HTTPS required, or API unavailable).
+On success the service worker begins installing in the background.
+
+    ServiceWorker.register
+        { scriptUrl = "/sw.js"
+        , scope = Nothing
+        , updateViaCache = ImportsOnly
+        }
+        |> Task.attempt GotRegistration
+-}
+register :
+    { scriptUrl : String
+    , scope : Maybe String
+    , updateViaCache : UpdateViaCache
+    }
+    -> Task String ()
+register opts =
+    PwaFFI.registerServiceWorker
+        opts.scriptUrl
+        (Maybe.withDefault "" opts.scope)
+        (updateViaCacheToString opts.updateViaCache)
+
+
+{-| Tell the waiting service worker to skip waiting and immediately activate.
+
+Call this after the user confirms they want to apply a pending update.
+The page will reload once the new service worker activates.
+Has no effect if there is no waiting service worker.
+-}
+skipWaiting : Task Never ()
+skipWaiting =
+    PwaFFI.skipWaiting
+
+
+{-| Check for an updated service worker script.
+
+Asks the browser to fetch and compare the service worker script.
+If a new version is found, it is downloaded and queued as a waiting worker.
+`hasUpdate` in `Pwa.State` will become True when activation is pending.
+-}
+checkForUpdate : Task Never ()
+checkForUpdate =
+    PwaFFI.checkForUpdate
