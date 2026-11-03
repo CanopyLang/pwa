@@ -331,6 +331,13 @@ defaults =
 
 
 {-| A route matching common static asset file extensions.
+
+`pattern` is a JavaScript regular expression source (not a literal
+substring), matched against the request URL by your service worker:
+
+    (staticAssets NetworkOnly).pattern
+        == "\\.(css|js|woff2?|ttf|eot|svg|png|jpe?g|gif|ico|webp)$"
+
 -}
 staticAssets : Strategy -> Route
 staticAssets strategy =
@@ -341,16 +348,27 @@ staticAssets strategy =
 
 
 {-| A route matching API calls to a given base path.
+
+The base path is matched literally: regular-expression metacharacters in it
+are escaped, so `"/api/v1.0"` matches only URLs starting with `/api/v1.0`
+(the `.` does not match any character).
+
+    (apiCalls "/api/v1.0" NetworkOnly).pattern == "^/api/v1\\.0"
+
 -}
 apiCalls : String -> Strategy -> Route
 apiCalls basePath strategy =
-    { pattern = "^" ++ basePath
+    { pattern = "^" ++ escapeRegex basePath
     , method = Nothing
     , strategy = strategy
     }
 
 
 {-| A route matching common image file extensions.
+
+    (images NetworkOnly).pattern
+        == "\\.(png|jpe?g|gif|ico|webp|svg|avif)$"
+
 -}
 images : Strategy -> Route
 images strategy =
@@ -361,6 +379,9 @@ images strategy =
 
 
 {-| A route matching common web font file extensions.
+
+    (fonts NetworkOnly).pattern == "\\.(woff2?|ttf|eot|otf)$"
+
 -}
 fonts : Strategy -> Route
 fonts strategy =
@@ -382,6 +403,22 @@ navigationFallback fallbackUrl =
 
 
 -- HELPERS
+
+
+{-| Escape every JavaScript regular-expression metacharacter so the string
+matches itself literally when used as a `RegExp` source.
+-}
+escapeRegex : String -> String
+escapeRegex =
+    String.foldr
+        (\char acc ->
+            if String.contains (String.fromChar char) "\\^$.|?*+()[]{}" then
+                String.cons '\\' (String.cons char acc)
+
+            else
+                String.cons char acc
+        )
+        ""
 
 
 encodeMaybe : String -> (a -> E.Value) -> Maybe a -> List ( String, E.Value )

@@ -394,13 +394,10 @@ defaultsTests =
 routeHelperTests : Test
 routeHelperTests =
     describe "route helpers"
-        [ test "staticAssets has file extension pattern" <|
+        [ test "staticAssets matches static asset extensions as a regex" <|
             \() ->
-                let
-                    route = Cache.staticAssets NetworkOnly
-                in
-                String.contains ".css" route.pattern
-                    |> Expect.equal True
+                (Cache.staticAssets NetworkOnly).pattern
+                    |> Expect.equal "\\.(css|js|woff2?|ttf|eot|svg|png|jpe?g|gif|ico|webp)$"
         , test "apiCalls uses base path" <|
             \() ->
                 let
@@ -408,20 +405,26 @@ routeHelperTests =
                 in
                 String.contains "/api/v1" route.pattern
                     |> Expect.equal True
-        , test "images has image extension pattern" <|
+        , test "apiCalls escapes regex metacharacters in the base path" <|
             \() ->
-                let
-                    route = Cache.images NetworkOnly
-                in
-                String.contains ".png" route.pattern
-                    |> Expect.equal True
-        , test "fonts has font extension pattern" <|
+                (Cache.apiCalls "/api/v1.0" NetworkOnly).pattern
+                    |> Expect.equal "^/api/v1\\.0"
+        , test "apiCalls escapes every regex metacharacter" <|
             \() ->
-                let
-                    route = Cache.fonts NetworkOnly
-                in
-                String.contains ".woff" route.pattern
-                    |> Expect.equal True
+                (Cache.apiCalls "\\^$.|?*+()[]{}" NetworkOnly).pattern
+                    |> Expect.equal "^\\\\\\^\\$\\.\\|\\?\\*\\+\\(\\)\\[\\]\\{\\}"
+        , test "apiCalls keeps plain paths unchanged" <|
+            \() ->
+                (Cache.apiCalls "/api/v1" NetworkOnly).pattern
+                    |> Expect.equal "^/api/v1"
+        , test "images matches image extensions as a regex" <|
+            \() ->
+                (Cache.images NetworkOnly).pattern
+                    |> Expect.equal "\\.(png|jpe?g|gif|ico|webp|svg|avif)$"
+        , test "fonts matches font extensions as a regex" <|
+            \() ->
+                (Cache.fonts NetworkOnly).pattern
+                    |> Expect.equal "\\.(woff2?|ttf|eot|otf)$"
         , test "navigationFallback uses GET method" <|
             \() ->
                 let

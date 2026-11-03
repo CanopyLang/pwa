@@ -1,4 +1,4 @@
-module Test.Pwa exposing (main, tests)
+module Test.Pwa.State exposing (main, tests)
 
 import Basics exposing (..)
 import Maybe exposing (..)
@@ -10,7 +10,6 @@ import Pwa
         )
 import Test exposing (..)
 import Expect
-import Test.Pwa.ServiceWorker
 
 
 main : Test
@@ -32,7 +31,6 @@ tests =
         , setUpdateAvailableTests
         , setInstallableTests
         , setRegistrationStateTests
-        , Test.Pwa.ServiceWorker.tests
         ]
 
 

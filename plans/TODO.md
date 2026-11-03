@@ -21,9 +21,8 @@ W3C manifest and cache strategy configuration are solid. But browser interaction
   - [ ] `checkForUpdate : Registration -> Task Error (Maybe UpdateState)`
   - [ ] `applyUpdate : Registration -> Task Error ()`
   - [ ] `onUpdateFound : (UpdateState -> msg) -> Sub msg`
-- [ ] **Implement PWA notifications** (or delegate to canopy/web-apis-notification):
-  - [ ] `requestPermission : Task Error Permission`
-  - [ ] `showNotification : Registration -> NotificationConfig -> Task Error ()`
+- [x] **PWA notifications** delegated to canopy/web-apis-notification (Pwa.Notification removed in 3.0.0;
+  service-worker notifications are planned there as `Notification.ServiceWorker`)
 - [ ] **Add TEA integration to Pwa module**:
   - [ ] `Msg` type for all PWA events
   - [ ] `update : Msg -> State -> (State, Cmd msg)`
