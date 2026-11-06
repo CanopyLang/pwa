@@ -12,7 +12,7 @@ module Pwa.Cache exposing
     , apiCalls
     , images
     , fonts
-    , navigationFallback
+    , offlinePage
     , defaultCacheConfig
     , defaultMatchOptions
     , encodeStrategy
@@ -39,10 +39,10 @@ Cache API directly; it produces configuration for a service worker you provide.
 @docs CacheConfig, MatchOptions, defaultCacheConfig, defaultMatchOptions
 
 # Routes
-@docs Route, staticAssets, apiCalls, images, fonts, navigationFallback
+@docs Route, staticAssets, apiCalls, images, fonts
 
 # Full Config
-@docs Config, PrecacheConfig, FallbackConfig, defaults
+@docs Config, PrecacheConfig, FallbackConfig, defaults, offlinePage
 
 # Encoding
 @docs encode, encodeStrategy, encodeCacheConfig, encodeMatchOptions
@@ -391,14 +391,25 @@ fonts strategy =
     }
 
 
-{-| A route that serves a fallback document for navigation requests.
+{-| Serve this document when a page navigation fails (offline): sets the
+`document` fallback and keeps the image and font fallbacks.
+
+    Cache.defaults
+        |> Cache.offlinePage "/offline.html"
+        |> Cache.encode
+
+encodes `"fallback": { "document": "/offline.html" }`. Your service worker
+answers a failed request whose `mode` is `"navigate"` with that cached
+document; add the URL to `precache.urls` so it is cached at install.
+
 -}
-navigationFallback : String -> Route
-navigationFallback fallbackUrl =
-    { pattern = "navigation"
-    , method = Just "GET"
-    , strategy = NetworkFirst (defaultCacheConfig "navigation-cache")
-    }
+offlinePage : String -> Config -> Config
+offlinePage url config =
+    let
+        current =
+            Maybe.withDefault { document = Nothing, image = Nothing, font = Nothing } config.fallback
+    in
+    { config | fallback = Just { current | document = Just url } }
 
 
 

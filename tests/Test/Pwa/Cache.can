@@ -425,13 +425,25 @@ routeHelperTests =
             \() ->
                 (Cache.fonts NetworkOnly).pattern
                     |> Expect.equal "\\.(woff2?|ttf|eot|otf)$"
-        , test "navigationFallback uses GET method" <|
+        , test "offlinePage sets the document fallback" <|
+            \() ->
+                (Cache.defaults |> Cache.offlinePage "/offline.html").fallback
+                    |> Expect.equal (Just { document = Just "/offline.html", image = Nothing, font = Nothing })
+        , test "offlinePage keeps the image and font fallbacks" <|
             \() ->
                 let
-                    route = Cache.navigationFallback "/offline.html"
+                    base =
+                        Cache.defaults
+
+                    config =
+                        { base | fallback = Just { document = Just "/old.html", image = Just "/img.png", font = Nothing } }
                 in
-                route.method
-                    |> Expect.equal (Just "GET")
+                (Cache.offlinePage "/offline.html" config).fallback
+                    |> Expect.equal (Just { document = Just "/offline.html", image = Just "/img.png", font = Nothing })
+        , test "offlinePage encodes as the document fallback" <|
+            \() ->
+                (Cache.defaults |> Cache.offlinePage "/offline.html" |> Cache.encode |> E.encode 0)
+                    |> Expect.equal "{\"precache\":{\"urls\":[]},\"routes\":[],\"fallback\":{\"document\":\"/offline.html\"}}"
         , test "staticAssets has no method" <|
             \() ->
                 let

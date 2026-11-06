@@ -1,0 +1,92 @@
+module Test.Pwa.Readme exposing (main, tests)
+
+{-| The README Quick Start, compiled as-is (keep the two in sync). -}
+
+import Basics exposing (..)
+import Maybe exposing (..)
+import Result exposing (..)
+import Expect
+import Pwa
+import Pwa.ServiceWorker as ServiceWorker
+import Pwa.Cache as Cache
+import Json.Encode
+import Task
+import Test exposing (..)
+
+
+
+type alias Model =
+    { pwa : Pwa.State }
+
+
+type Msg
+    = Registered (Result String ())
+    | WentOffline
+    | ApplyUpdate
+    | Applied
+
+
+init : ( Model, Cmd Msg )
+init =
+    ( { pwa = Pwa.setRegistrationState Pwa.Registering Pwa.init }
+    , ServiceWorker.register
+        { scriptUrl = "/sw.js"
+        , scope = Nothing
+        , updateViaCache = ServiceWorker.ImportsOnly
+        }
+        |> Task.attempt Registered
+    )
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
+update msg model =
+    case msg of
+        Registered (Ok ()) ->
+            ( { model | pwa = Pwa.setRegistrationState Pwa.Registered model.pwa }, Cmd.none )
+
+        Registered (Err reason) ->
+            ( { model | pwa = Pwa.setRegistrationState (Pwa.RegistrationFailed reason) model.pwa }
+            , Cmd.none
+            )
+
+        WentOffline ->
+            ( { model | pwa = Pwa.setConnectivity Pwa.Offline model.pwa }, Cmd.none )
+
+        ApplyUpdate ->
+            -- only after the user confirmed a "new version available" banner
+            ( model, Task.perform (\_ -> Applied) ServiceWorker.skipWaiting )
+
+        Applied ->
+            ( model, Cmd.none )
+
+
+{-| Written to /sw-config.json at build time; the service worker reads it. -}
+cacheConfig : String
+cacheConfig =
+    Cache.defaults
+        |> (\c -> { c | routes = [ Cache.staticAssets (Cache.CacheFirst (Cache.defaultCacheConfig "static")) ] })
+        |> Cache.offlinePage "/offline.html"
+        |> Cache.encode
+        |> Json.Encode.encode 2
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "README Quick Start"
+        [ test "init starts registering" <|
+            \() ->
+                (Tuple.first init).pwa.registration
+                    |> Expect.equal Pwa.Registering
+        , test "a failed registration keeps its reason" <|
+            \() ->
+                (Tuple.first (update (Registered (Err "insecure")) (Tuple.first init))).pwa.registration
+                    |> Expect.equal (Pwa.RegistrationFailed "insecure")
+        , test "the cache config names the offline page" <|
+            \() ->
+                String.contains "\"document\": \"/offline.html\"" cacheConfig
+                    |> Expect.equal True
+        ]

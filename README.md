@@ -12,60 +12,82 @@ canopy install canopy/pwa
 
 ## Core Concept
 
-Progressive Web Apps extend a web page with offline capability, installability, and background sync. This package integrates the browser's PWA surface area into the TEA lifecycle: service worker registration and update events become `Cmd` and `Sub` values, connectivity changes flow through subscriptions, and the install prompt is captured and triggered on demand.
+The package covers the browser's PWA surface in two kinds of modules:
 
-State is tracked in a `Pwa.State` value held in your model, initialized with `Pwa.init`.
+- **Tasks that talk to the browser** — `Pwa.ServiceWorker` registers your service worker,
+  asks it to activate a waiting update and checks for a new version.
+- **Pure values you keep in your model or render** — `Pwa.State` (connectivity,
+  registration, update and install flags), `Pwa.Update.UpdateState`, `Pwa.Install` choices,
+  `Pwa.Manifest` (a typed web app manifest, encoded to JSON, plus `<link>`/`<meta>` tags) and
+  `Pwa.Cache` (a caching configuration encoded to JSON for your own service worker).
+
+The package does not listen to browser events: it has no subscriptions. You feed
+`Pwa.State` from the events you already receive (for example `online`/`offline` through
+`Browser.Events`, or a port) with the `set*` functions.
 
 ## Quick Start
 
 ```canopy
 import Pwa
 import Pwa.ServiceWorker as ServiceWorker
-import Pwa.Update as Update
-import Pwa.Install as Install
+import Pwa.Cache as Cache
+import Json.Encode
+import Task
+
+
+type alias Model =
+    { pwa : Pwa.State }
 
 
 type Msg
-    = PwaMsg Pwa.Msg
-    | UpdateAvailable Bool
-    | Installable Bool
+    = Registered (Result String ())
+    | WentOffline
     | ApplyUpdate
-    | InstallApp
+    | Applied
 
 
 init : ( Model, Cmd Msg )
 init =
-    ( { pwa = Pwa.init, updateReady = False, installable = False }
-    , ServiceWorker.register "/sw.js"
+    ( { pwa = Pwa.setRegistrationState Pwa.Registering Pwa.init }
+    , ServiceWorker.register
+        { scriptUrl = "/sw.js"
+        , scope = Nothing
+        , updateViaCache = ServiceWorker.ImportsOnly
+        }
+        |> Task.attempt Registered
     )
-
-
-subscriptions : Model -> Sub Msg
-subscriptions _ =
-    Sub.batch
-        [ Update.onUpdate UpdateAvailable
-        , Install.onInstallable Installable
-        ]
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
-        UpdateAvailable isReady ->
-            ( { model | updateReady = isReady }, Cmd.none )
+        Registered (Ok ()) ->
+            ( { model | pwa = Pwa.setRegistrationState Pwa.Registered model.pwa }, Cmd.none )
+
+        Registered (Err reason) ->
+            ( { model | pwa = Pwa.setRegistrationState (Pwa.RegistrationFailed reason) model.pwa }
+            , Cmd.none
+            )
+
+        WentOffline ->
+            ( { model | pwa = Pwa.setConnectivity Pwa.Offline model.pwa }, Cmd.none )
 
         ApplyUpdate ->
-            -- Shows a "new version available" prompt before calling this
-            ( model, Update.skipWaiting )
+            -- only after the user confirmed a "new version available" banner
+            ( model, Task.perform (\_ -> Applied) ServiceWorker.skipWaiting )
 
-        Installable canInstall ->
-            ( { model | installable = canInstall }, Cmd.none )
-
-        InstallApp ->
-            ( model, Install.prompt )
-
-        PwaMsg _ ->
+        Applied ->
             ( model, Cmd.none )
+
+
+{-| Written to /sw-config.json at build time; the service worker reads it. -}
+cacheConfig : String
+cacheConfig =
+    Cache.defaults
+        |> (\c -> { c | routes = [ Cache.staticAssets (Cache.CacheFirst (Cache.defaultCacheConfig "static")) ] })
+        |> Cache.offlinePage "/offline.html"
+        |> Cache.encode
+        |> Json.Encode.encode 2
 ```
 
 ## API Summary
@@ -74,39 +96,64 @@ update msg model =
 
 | Value / Function | Type | Description |
 |---|---|---|
-| `init` | `State` | Initial PWA state |
+| `init` | `State` | Not registered, online, not installable, no update |
+| `setConnectivity` | `Connectivity -> State -> State` | Record an `online`/`offline` change |
+| `setRegistrationState` | `RegistrationState -> State -> State` | Record the registration phase |
+| `setUpdateAvailable` | `Bool -> State -> State` | Record that a new worker is waiting |
+| `setInstallable` | `Bool -> State -> State` | Record that the install prompt is available |
+| `isOnline`, `isOffline`, `hasUpdate`, `isInstallable` | `State -> Bool` | Queries |
+| `connectivityToString`, `registrationStateToString` | `… -> String` | For logs and debugging |
 
 ### Pwa.ServiceWorker
 
 | Function | Signature | Description |
 |---|---|---|
-| `register` | `String -> Cmd msg` | Register a service worker script by URL |
+| `register` | `{ scriptUrl : String, scope : Maybe String, updateViaCache : UpdateViaCache } -> Task String ()` | Register a service worker; fails with a readable reason (no API, insecure origin, script not found) |
+| `skipWaiting` | `Task Never ()` | Post `{ type: "SKIP_WAITING" }` to the waiting worker (no-op without one) |
+| `checkForUpdate` | `Task Never ()` | Ask the browser to fetch the worker script again |
+| `workerStateToString`, `updateViaCacheToString` | `… -> String` | Wire strings of `WorkerState` and `UpdateViaCache` |
 
 ### Pwa.Update
 
 | Function | Signature | Description |
 |---|---|---|
-| `onUpdate` | `(Bool -> msg) -> Sub msg` | Fires `True` when a new service worker is waiting to activate |
-| `skipWaiting` | `Cmd msg` | Tell the waiting service worker to activate immediately |
+| `isUpdateAvailable` | `UpdateState -> Bool` | `True` for `UpdateAvailable` |
+| `dismissUpdate` | `UpdateState -> UpdateState` | `UpdateAvailable` → `UpdateDismissed`; others unchanged |
+| `updateStateToString` | `UpdateState -> String` | `"no-update"`, `"update-available"`, `"update-dismissed"` |
 
 ### Pwa.Install
 
-| Function | Signature | Description |
-|---|---|---|
-| `onInstallable` | `(Bool -> msg) -> Sub msg` | Fires `True` when the browser's install prompt is available |
-| `prompt` | `Cmd msg` | Show the deferred install prompt to the user |
+Types only: `InstallPrompt` (an opaque handle to a deferred `beforeinstallprompt` event),
+`InstallChoice` (`Accepted`, `Dismissed`) and `installChoiceToString`. Capturing the event
+and showing the prompt is not part of this package yet.
 
 ### Pwa.Manifest
 
-Helpers for reading the parsed web app manifest at runtime.
+| Function | Signature | Description |
+|---|---|---|
+| `default` | `{ name : String, startUrl : String } -> Manifest` | A standalone manifest with everything else empty |
+| `encode` / `toString` | `Manifest -> Value` / `Manifest -> String` | The manifest JSON (empty optional fields are left out) |
+| `linkTag` | `String -> Html msg` | `<link rel="manifest" href="…">` |
+| `metaTags` | `Manifest -> List (Html msg)` | `theme-color` (when set) and `application-name` |
+| `encodeIcon`, `encodeScreenshot`, `encodeShortcut`, `encodeRelatedApp` | `… -> Value` | The parts on their own |
 
 ### Pwa.Cache
 
 Cache-strategy configuration for your own service worker script. It does not call the
 Cache Storage API; it encodes a `Config` (precache URLs, routes, fallbacks) to JSON that
-the service worker reads. Route helpers (`staticAssets`, `images`, `fonts`, `apiCalls`)
-produce a `pattern` that is a JavaScript `RegExp` source, e.g.
-`(fonts (CacheFirst cfg)).pattern == "\\.(woff2?|ttf|eot|otf)$"`, so build it with
+the service worker reads.
+
+| Function | Signature | Description |
+|---|---|---|
+| `defaults` | `Config` | No precache URLs, no routes, no fallbacks |
+| `staticAssets`, `images`, `fonts` | `Strategy -> Route` | A route for those file extensions |
+| `apiCalls` | `String -> Strategy -> Route` | A route for URLs that start with a base path |
+| `offlinePage` | `String -> Config -> Config` | The document to serve when a navigation fails |
+| `defaultCacheConfig` | `String -> CacheConfig` | A named cache with no limits |
+| `encode` | `Config -> Value` | The whole configuration (plus `encodeRoute`, `encodeStrategy`, … for parts) |
+
+Route `pattern`s are JavaScript `RegExp` sources, e.g.
+`(fonts (CacheFirst cfg)).pattern == "\\.(woff2?|ttf|eot|otf)$"`, so build them with
 `new RegExp(route.pattern)` rather than doing a substring match. `apiCalls` escapes
 regex metacharacters in its base path, so the path is matched literally.
 
@@ -114,17 +161,28 @@ regex metacharacters in its base path, so the path is matched literally.
 
 | Type | Variants | Description |
 |---|---|---|
-| `State` | — | Opaque PWA lifecycle state |
-| `Connectivity` | `Online`, `Offline` | Current network connectivity |
-| `RegistrationState` | `NotRegistered`, `Registering`, `Registered`, `RegistrationFailed` | Service worker registration phase |
+| `Pwa.State` | record | `registration`, `connectivity`, `installable`, `updateAvailable` |
+| `Pwa.Connectivity` | `Online`, `Offline` | Network connectivity |
+| `Pwa.RegistrationState` | `NotRegistered`, `Registering`, `Registered`, `RegistrationFailed String` | Service worker registration phase |
+| `Pwa.ServiceWorker.WorkerState` | `Installing`, `Installed`, `Activating`, `Activated`, `Redundant` | A worker's lifecycle state |
+| `Pwa.ServiceWorker.UpdateViaCache` | `ImportsOnly`, `All`, `None` | `updateViaCache` registration option |
+| `Pwa.Update.UpdateState` | `NoUpdate`, `UpdateAvailable`, `UpdateDismissed` | Update banner state |
+| `Pwa.Cache.Strategy` | `CacheFirst`, `NetworkFirst`, `StaleWhileRevalidate` (each with a `CacheConfig`), `NetworkOnly`, `CacheOnly` | How a route is served |
 
 ## Gotchas
 
-**Registration only succeeds in secure contexts.** The service worker API is unavailable on plain HTTP origins (other than `localhost`). Deploy over HTTPS or test locally; registration on an insecure origin will silently fail.
+**Registration only succeeds in secure contexts.** The service worker API is unavailable on plain HTTP origins (other than `localhost`). `register` fails with a reason there; show it or log it.
 
-**Call `skipWaiting` only after user confirmation.** `Update.skipWaiting` causes the new service worker to take control of all open tabs and triggers a page reload. Calling it silently in the background will interrupt the user mid-session. Display a "New version available — click to update" banner and call it only in response to user interaction.
+**Call `skipWaiting` only after user confirmation.** Your worker must handle the `SKIP_WAITING` message by calling `self.skipWaiting()`. The new worker then takes control of every open tab, so reload on `controllerchange` only when the user asked for the update.
 
-**The install prompt can only be shown once.** The browser fires the `beforeinstallprompt` event at most once per session. `Install.onInstallable` captures it when it fires. If you ignore the event, the prompt cannot be triggered again until the next page load.
+**Precache the offline page.** `offlinePage` names the fallback document; the worker can only serve it if it is in `precache.urls` (or cached some other way) before the network goes away.
+
+## Migrating from 3.x
+
+`Pwa.Cache.navigationFallback : String -> Route` was removed in 4.0.0. It dropped its URL
+and returned a route whose `pattern` was the literal text `"navigation"`, which matched no
+navigation as a `RegExp`. Use `Cache.offlinePage url config`, which puts the URL in the
+config's `fallback.document`.
 
 ## Migrating from 2.x
 

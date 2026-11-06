@@ -1,5 +1,28 @@
 # Changelog
 
+## 4.0.0
+
+### Breaking
+
+- Removed `Pwa.Cache.navigationFallback : String -> Route`. It ignored its URL and
+  returned a route whose `pattern` was the literal text `"navigation"`, which as a
+  `RegExp` source matched no navigation request.
+
+### Added
+
+- `Pwa.Cache.offlinePage : String -> Config -> Config` sets the document to serve when a
+  navigation fails (`fallback.document`), keeping the image and font fallbacks.
+
+### Docs
+
+- README: the Quick Start and API Summary describe the real API (no subscriptions, `register`
+  takes options and returns a `Task String ()`, `skipWaiting` posts `SKIP_WAITING`, install
+  prompts are types only). The Quick Start is compiled as `tests/Test/Pwa/Readme.can`.
+
+### Migration
+
+Replace `Cache.navigationFallback url` in `routes` with `Cache.offlinePage url config`.
+
 ## 3.0.0
 
 ### Breaking
